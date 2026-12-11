@@ -8,6 +8,47 @@ const root = document.querySelector("#app-root");
 const toastRoot = document.querySelector("#toast-region");
 const state = { user: null, authReady: false, projectsLoading: false, projectsError: null, form: null, plan: null, showCompleted: true, navOpen: false, userMenu: false };
 
+const ICONS = {
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  edit: '<path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16z"/><path d="M13.5 6.5l4 4"/>',
+  trash: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>',
+  menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
+  x: '<path d="M6 6l12 12M18 6L6 18"/>',
+  sparkles: '<path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/>',
+  "arrow-right": '<path d="M5 12h14M13 6l6 6-6 6"/>',
+  "arrow-left": '<path d="M19 12H5M11 6l-6 6 6 6"/>',
+  check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
+  home: '<path d="M4 11l8-7 8 7v9a1 1 0 0 1-1 1h-5v-6h-4v6H5a1 1 0 0 1-1-1z"/>',
+  folder: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
+  search: '<circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/>',
+  alert: '<circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.5v.1"/>',
+  logout: '<path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 17l-5-5 5-5M5 12h11"/>',
+};
+function icon(name) {
+  return `<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${ICONS[name] || ""}</svg>`;
+}
+function googleMark() {
+  return `<svg class="google-mark" viewBox="0 0 48 48" aria-hidden="true" focusable="false"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>`;
+}
+function clearFieldErrors(scope) {
+  scope.querySelectorAll(".field-error").forEach((node) => node.remove());
+  scope.querySelectorAll(".field.has-error").forEach((node) => node.classList.remove("has-error"));
+  scope.querySelectorAll('[aria-invalid="true"]').forEach((node) => { node.removeAttribute("aria-invalid"); node.removeAttribute("aria-describedby"); });
+}
+function showFieldError(control, message) {
+  const field = control?.closest(".field");
+  if (!field) { toast(message, "error"); return; }
+  const note = document.createElement("p");
+  note.className = "field-error";
+  note.id = `${control.id || "field"}-error`;
+  note.setAttribute("role", "alert");
+  note.innerHTML = `${icon("alert")}<span>${safe(message)}</span>`;
+  field.classList.add("has-error");
+  field.append(note);
+  control.setAttribute("aria-invalid", "true");
+  control.setAttribute("aria-describedby", note.id);
+  control.focus();
+}
 function safe(value) { return htmlEscape(value ?? ""); }
 function currentRoute() { return location.hash.replace(/^#/, "") || "/home"; }
 function getProjects() { return state.user ? listProjects(state.user.uid) : []; }
@@ -29,12 +70,12 @@ function brandMark() {
 function header(active = "home") {
   return `<header class="app-header"><div class="header-inner">
     <a class="brand" href="#/home" aria-label="伊始 Onset 首頁">${brandMark()}<span class="brand-name">伊始</span><span class="brand-en">ONSET</span></a>
-    <button class="menu-toggle" data-action="toggle-menu" aria-label="切換導覽" aria-expanded="${state.navOpen}">☰</button>
+    <button class="menu-toggle" data-action="toggle-menu" aria-label="切換導覽" aria-expanded="${state.navOpen}">${icon("menu")}</button>
     <nav class="main-nav ${state.navOpen ? "open" : ""}" aria-label="主要導覽">
       <a class="nav-link ${active === "home" ? "active" : ""}" href="#/home">首頁</a>
       <a class="nav-link ${active === "projects" || active === "detail" ? "active" : ""}" href="#/projects">我的專題</a>
     </nav>
-    <div class="header-actions"><span class="demo-label">Firebase 雲端同步</span><a class="btn btn-primary btn-small header-create" href="#/new">＋ 建立專題</a><button class="avatar" data-action="toggle-user-menu" aria-label="開啟使用者選單" title="${safe(state.user?.email)}">${safe(state.user?.initials || "學")}</button>${state.userMenu ? `<div class="user-menu"><span>${safe(state.user?.email)}</span><button data-action="logout">登出</button></div>` : ""}</div>
+    <div class="header-actions"><span class="demo-label">Firebase 雲端同步</span><a class="btn btn-primary btn-small header-create" href="#/new">${icon("plus")}建立專題</a><button class="avatar" data-action="toggle-user-menu" aria-label="開啟使用者選單" title="${safe(state.user?.email)}">${safe(state.user?.initials || "學")}</button>${state.userMenu ? `<div class="user-menu"><span>${safe(state.user?.email)}</span><button data-action="logout">登出</button></div>` : ""}</div>
   </div></header>`;
 }
 function shell(content, active = "home") {
@@ -49,7 +90,7 @@ function loginView() {
       </div><div class="login-hero-foot">萬象伊始，從第一步開始</div>
     </section>
     <section class="login-side"><div class="login-box"><h2>歡迎使用伊始</h2><p>使用 Google 帳號登入，開始整理自己的課程專題。</p>
-      <button class="btn btn-secondary full-width" data-action="login">♙　使用 Google 帳號登入</button>
+      <button class="btn btn-google full-width" data-action="login">${googleMark()}<span>使用 Google 帳號登入</span></button>
       <p class="small text-muted" style="margin:10px 0 0;text-align:center">登入後，專題資料會存放在你的 Firebase 帳戶範圍內。</p>
       <div class="login-benefits">
         <div class="benefit"><span class="benefit-index">1</span><div><strong>AI 拆解專題</strong><span>依成品與評分標準切出階段和子任務</span></div></div>
@@ -61,7 +102,7 @@ function loginView() {
 }
 function taskMeta(project, stage) { return `${safe(project.name)}　·　${safe(stage.name)}`; }
 function taskRows(project, tasks, stageByTask = new Map()) {
-  if (!tasks.length) return `<div class="empty-state"><div class="empty-mark">✓</div><h3>目前沒有待辦</h3><p>接下來的任務會在這裡出現。</p></div>`;
+  if (!tasks.length) return `<div class="empty-state"><div class="empty-mark">${icon("check")}</div><h3>目前沒有待辦</h3><p>接下來的任務會在這裡出現。</p></div>`;
   return `<ul class="task-list">${tasks.map(({ task, stage }) => {
     const late = taskIsLate(task);
     const delta = dateDiff(localISODate(), task.dueDate);
@@ -101,7 +142,7 @@ function homeView() {
     <div class="home-grid">
       <div class="stack">
       <section class="panel"><div class="section-title"><div><h2>本週待辦</h2><p class="small text-muted">${formatShort(today)} – ${formatShort(addDays(today, 6))} 到期的未完成子任務</p></div><span class="small text-muted">${upcoming.length} 項未完成</span></div>
-        ${upcoming.length ? renderHomeTasks(mapped(upcoming)) : `<div class="empty-state"><div class="empty-mark">✓</div><h3>本週沒有未完成待辦</h3><p>新增專題或繼續編修計畫，待辦會自動出現在這裡。</p><a class="btn btn-primary btn-small" href="#/new">建立專題</a></div>`}
+        ${upcoming.length ? renderHomeTasks(mapped(upcoming)) : `<div class="empty-state"><div class="empty-mark">${icon("check")}</div><h3>本週沒有未完成待辦</h3><p>新增專題或繼續編修計畫，待辦會自動出現在這裡。</p><a class="btn btn-primary btn-small" href="#/new">建立專題</a></div>`}
       </section>
       </div>
       <div class="stack">
@@ -109,7 +150,7 @@ function homeView() {
       </div>
     </div>
     <section class="panel deadline-panel"><div class="section-title"><h2>即將到來的階段 deadline</h2></div>${upcomingStages.length ? `<div class="deadline-list">${upcomingStages.map(({ project, stage }) => `<a class="deadline-row" href="#/project/${safe(project.id)}"><div class="date-tile"><span>${Number(stage.dueDate.slice(5,7))} 月</span><strong>${stage.dueDate.slice(8,10)}</strong></div><div><strong>${safe(stage.name)}</strong><small>${safe(project.name)}</small></div></a>`).join("")}</div>` : `<p class="small text-muted">目前沒有待完成的階段期限。</p>`}</section>
-    <section style="margin-top:24px"><div class="section-title"><h2>進行中的專題</h2><a class="btn btn-quiet btn-small" href="#/projects">查看全部 →</a></div>${active.length ? `<div class="project-grid">${active.map(projectCard).join("")}</div>` : `<div class="panel empty-state"><div class="empty-mark">＋</div><h3>建立你的第一個專題</h3><p>把 deadline 和作業要求交給 AI，先產生一份可編修的計畫草案。</p><a class="btn btn-primary" href="#/new">建立專題</a></div>`}</section>`;
+    <section style="margin-top:24px"><div class="section-title"><h2>進行中的專題</h2><a class="btn btn-quiet btn-small" href="#/projects">查看全部${icon("arrow-right")}</a></div>${active.length ? `<div class="project-grid">${active.map(projectCard).join("")}</div>` : `<div class="panel empty-state"><div class="empty-mark">${icon("plus")}</div><h3>建立你的第一個專題</h3><p>把 deadline 和作業要求交給 AI，先產生一份可編修的計畫草案。</p><a class="btn btn-primary" href="#/new">建立專題</a></div>`}</section>`;
 }
 function renderHomeTasks(items) {
   return `<ul class="task-list">${items.map(({ project, stage, task }) => `<li class="task-row"><input class="task-checkbox" type="checkbox" data-action="toggle-task" data-project="${safe(project.id)}" data-task="${safe(task.id)}" aria-label="標記 ${safe(task.name)} 完成">
@@ -120,23 +161,23 @@ function makeFormDefaults() {
 }
 function stepper(active) {
   const labels = ["輸入專題資訊", "AI 拆解", "檢視與修改", "開始執行"];
-  return `<div class="stepper">${labels.map((label, index) => `<div class="step ${index + 1 === active ? "active" : index + 1 < active ? "complete" : ""}"><span class="step-number">${index + 1 < active ? "✓" : index + 1}</span><span>${label}</span></div>${index < labels.length - 1 ? `<span class="step-line"></span>` : ""}`).join("")}</div>`;
+  return `<div class="stepper">${labels.map((label, index) => `<div class="step ${index + 1 === active ? "active" : index + 1 < active ? "complete" : ""}"><span class="step-number">${index + 1 < active ? icon("check") : index + 1}</span><span>${label}</span></div>${index < labels.length - 1 ? `<span class="step-line"></span>` : ""}`).join("")}</div>`;
 }
 function newProjectView() {
   if (!state.form) state.form = makeFormDefaults();
   const form = state.form;
   const choices = ["書面報告", "口頭簡報", "程式／網站", "影片"];
-  return `<div class="breadcrumb"><a href="#/home">← 返回首頁</a></div><div class="page-head"><div><div class="eyebrow">開始規劃</div><h1>建立新專題</h1></div></div>
+  return `<div class="breadcrumb"><a href="#/home">${icon("arrow-left")}返回首頁</a></div><div class="page-head"><div><div class="eyebrow">開始規劃</div><h1>建立新專題</h1></div></div>
     ${stepper(1)}
     <div class="two-col"><form id="create-form" class="panel" novalidate><div class="form-grid">
       <div class="field"><label for="project-name">專題名稱 <span class="text-muted">*</span></label><input class="input" id="project-name" name="name" maxlength="80" required placeholder="例如：行銷學期末報告" value="${safe(form.name)}"></div>
       <div class="field"><label for="final-deadline">最終 deadline <span class="text-muted">*</span></label><input class="input" type="date" id="final-deadline" name="finalDeadline" min="${addDays(localISODate(), 1)}" required value="${safe(form.finalDeadline)}"></div>
       <div class="field full"><span class="field-label">要交的成品 <span class="text-muted">*</span></span><div class="chip-group">${choices.map((item) => `<button type="button" class="chip ${form.deliverables.includes(item) ? "selected" : ""}" data-action="toggle-deliverable" data-value="${safe(item)}" aria-pressed="${form.deliverables.includes(item)}">${safe(item)}</button>`).join("")}
-        ${form.deliverables.filter((item) => !choices.includes(item)).map((item) => `<button type="button" class="chip selected" data-action="remove-deliverable" data-value="${safe(item)}">${safe(item)} ×</button>`).join("")}</div>
-        <div class="inline-add"><label class="sr-only" for="other-deliverable">其他成品名稱</label><input class="input" id="other-deliverable" maxlength="40" placeholder="其他成品，例如：海報" value="${safe(form.otherDeliverable)}"><button type="button" class="btn btn-secondary btn-small" data-action="add-deliverable">＋ 新增成品</button></div></div>
+        ${form.deliverables.filter((item) => !choices.includes(item)).map((item) => `<button type="button" class="chip selected" data-action="remove-deliverable" data-value="${safe(item)}">${safe(item)} ${icon("x")}</button>`).join("")}</div>
+        <div class="inline-add"><label class="sr-only" for="other-deliverable">其他成品名稱</label><input class="input" id="other-deliverable" maxlength="40" placeholder="其他成品，例如：海報" value="${safe(form.otherDeliverable)}"><button type="button" class="btn btn-secondary btn-small" data-action="add-deliverable">${icon("plus")}新增成品</button></div></div>
       <div class="field full"><label for="rubric">評分標準與老師的要求</label><textarea class="textarea" id="rubric" name="rubric" maxlength="2000" placeholder="直接貼上作業說明或評分標準。AI 會優先參考明列的比重；未提供時會標示推斷。">${safe(form.rubric)}</textarea><div class="help-row"><span class="help-text">按下「讓 AI 拆解專題」時，專題名稱、成品、評分標準、期限與可投入時數會傳送至 Google Gemini（Firebase AI Logic）產生草案；請勿貼入不必要的個人敏感資料。</span><span class="help-text" id="rubric-count">${form.rubric.length} / 2000 字</span></div></div>
       <div class="field full"><span class="field-label">每週大約可投入的時間 <span class="text-muted">*</span></span><div class="segmented">${[3, 5, 10, 15].map((hours) => `<button type="button" data-action="preset-hours" data-hours="${hours}" class="${Number(form.weeklyHours) === hours ? "selected" : ""}">${hours === 15 ? "15 小時以上" : `${hours} 小時`}</button>`).join("")}</div><div class="inline-add"><label for="weekly-hours" class="help-text">自訂每週時數</label><input class="input hours-input" type="number" id="weekly-hours" name="weeklyHours" min="0.01" step="0.01" required value="${safe(form.weeklyHours)}"></div></div>
-    </div><div class="form-actions"><button type="button" class="btn btn-quiet" data-action="cancel-create">取消</button><button class="btn btn-primary" type="submit" id="generate-button">✦　讓 AI 拆解專題</button></div></form>
+    </div><div class="form-actions"><button type="button" class="btn btn-quiet" data-action="cancel-create">取消</button><button class="btn btn-primary" type="submit" id="generate-button">${icon("sparkles")}讓 AI 拆解專題</button></div></form>
     <aside class="stack"><section class="rule-card"><h3>AI 會依照這些規則排程</h3><ul><li>分成 3–6 個階段，每個階段 2–5 個子任務</li><li>每週排入的時數不超過你填的可投入時間</li><li>評分比重越高的成品，分配越多時間</li><li>最終 deadline 前預留緩衝天數</li></ul></section><section class="note-card"><h3>產生後先讓你檢查</h3><p>AI 的結果是草案，你可以修改階段、子任務和日期，按下「採用此計畫」後才會開始追蹤。草案在採用前不會存檔。</p></section></aside></div>`;
 }
 function planTimeline(plan) {
@@ -147,10 +188,10 @@ function planTimeline(plan) {
   return `<section class="panel timeline-card"><div class="timeline-track">${segments}<div class="timeline-segment" style="background:#f4f5f3;color:#5f6965;border:1px dashed #d8dfdb"><strong>緩衝</strong><small>${formatShort(bufferStart)}–${formatShort(plan.finalDeadline)}</small></div></div><div class="timeline-axis"><span>${formatShort(start)} 建立</span><span>階段期限依序排列</span><strong>${formatShort(plan.finalDeadline)} 最終 deadline</strong></div></section>`;
 }
 function planStageCard(stage, index) {
-  return `<section class="panel stage-card"><div class="stage-heading"><span class="stage-number">${index + 1}</span><div class="stage-title-wrap"><h3>${safe(stage.name)}</h3><p class="stage-summary">${formatShort(stage.startDate)}–${formatShort(stage.dueDate)}　·　階段 deadline ${formatShort(stage.dueDate)}　·　${stage.tasks.reduce((sum, task) => sum + Number(task.hours || 0), 0)} h</p></div><button class="icon-btn" data-action="edit-stage" data-stage="${safe(stage.id)}" aria-label="編輯階段">✎</button></div>
+  return `<section class="panel stage-card"><div class="stage-heading"><span class="stage-number">${index + 1}</span><div class="stage-title-wrap"><h3>${safe(stage.name)}</h3><p class="stage-summary">${formatShort(stage.startDate)}–${formatShort(stage.dueDate)}　·　階段 deadline ${formatShort(stage.dueDate)}　·　${stage.tasks.reduce((sum, task) => sum + Number(task.hours || 0), 0)} h</p></div><button class="icon-btn" data-action="edit-stage" data-stage="${safe(stage.id)}" aria-label="編輯階段">${icon("edit")}</button></div>
     <div>${stage.tasks.map((task) => `<details class="task-edit-row"><summary><span class="task-title">${safe(task.name)}</span>${task.edited ? `<span class="badge badge-green">已修改</span>` : ""}<span class="small text-muted">${safe(task.hours)}h</span><span class="task-date">${formatShort(task.dueDate)}</span></summary>
       <form class="task-edit-form" data-form="plan-task" data-stage="${safe(stage.id)}" data-task="${safe(task.id)}"><div class="task-edit-grid"><input class="input" name="name" maxlength="100" aria-label="子任務名稱" required value="${safe(task.name)}"><input class="input" name="hours" type="number" min="0.01" step="0.01" aria-label="預估時數" required value="${safe(task.hours)}"><input class="input date-field" name="dueDate" type="date" aria-label="到期日" required value="${safe(task.dueDate)}"></div><div class="task-edit-actions"><button type="button" class="btn btn-danger btn-small" data-action="delete-plan-task" data-stage="${safe(stage.id)}" data-task="${safe(task.id)}">刪除任務</button><button class="btn btn-primary btn-small" type="submit">儲存變更</button></div></form></details>`).join("")}
-      <button class="add-task" data-action="add-plan-task" data-stage="${safe(stage.id)}" ${stage.tasks.length >= 5 ? "disabled" : ""}>＋ 新增子任務</button></div></section>`;
+      <button class="add-task" data-action="add-plan-task" data-stage="${safe(stage.id)}" ${stage.tasks.length >= 5 ? "disabled" : ""}>${icon("plus")}新增子任務</button></div></section>`;
 }
 function validationMarkup(errors) {
   if (!errors.length) return `<div class="validation-box valid"><strong>計畫符合目前的排程規則。</strong> 採用後會開始儲存及追蹤。</div>`;
@@ -158,16 +199,16 @@ function validationMarkup(errors) {
 }
 function planView() {
   const plan = state.plan;
-  if (!plan) return `<div class="panel empty-state"><div class="empty-mark">✦</div><h2>目前沒有計畫草案</h2><p>草案尚未採用時不會保存，請重新輸入專題資訊。</p><a class="btn btn-primary" href="#/new">建立專題</a></div>`;
+  if (!plan) return `<div class="panel empty-state"><div class="empty-mark">${icon("sparkles")}</div><h2>目前沒有計畫草案</h2><p>草案尚未採用時不會保存，請重新輸入專題資訊。</p><a class="btn btn-primary" href="#/new">建立專題</a></div>`;
   const errors = validatePlan(plan);
   const stats = plan.stages.reduce((sum, stage) => sum + stage.tasks.reduce((total, task) => total + Number(task.hours || 0), 0), 0);
-  return `<div class="page-head"><div><div class="eyebrow">✦　步驟 3／4　AI 計畫草案</div><h1>${safe(plan.name)}</h1><p class="subhead">依你的成品、評分標準與每週 ${safe(plan.weeklyHours)} 小時排出。確認前都可以修改。</p></div><div class="plan-stats"><div class="plan-stat"><strong>${plan.stages.length}</strong><span>階段</span></div><div class="plan-stat"><strong>${allTasks(plan).length}</strong><span>子任務</span></div><div class="plan-stat"><strong>${stats} h</strong><span>預估時數</span></div><div class="plan-stat"><strong>${Math.max(1, Math.ceil(dateDiff(localISODate(), plan.finalDeadline) * .1))} 天</strong><span>緩衝</span></div></div></div>
+  return `<div class="page-head"><div><div class="eyebrow">${icon("sparkles")}步驟 3／4　AI 計畫草案</div><h1>${safe(plan.name)}</h1><p class="subhead">依你的成品、評分標準與每週 ${safe(plan.weeklyHours)} 小時排出。確認前都可以修改。</p></div><div class="plan-stats"><div class="plan-stat"><strong>${plan.stages.length}</strong><span>階段</span></div><div class="plan-stat"><strong>${allTasks(plan).length}</strong><span>子任務</span></div><div class="plan-stat"><strong>${stats} h</strong><span>預估時數</span></div><div class="plan-stat"><strong>${Math.max(1, Math.ceil(dateDiff(localISODate(), plan.finalDeadline) * .1))} 天</strong><span>緩衝</span></div></div></div>
     ${stepper(3)}${planTimeline(plan)}
     <section class="panel" style="margin-top:15px"><div class="section-title"><div><h2>成品權重與推斷依據</h2><p class="small text-muted">權重合計需為 100%；編修權重不會自動重排任務。</p></div></div><div class="weight-list">${plan.deliverableWeights.map((item, index) => `<label class="weight-row"><span><strong>${safe(item.deliverable)}</strong><br><span class="small text-muted">${safe(item.rationale)}　·　${item.basis === "explicit" ? "評分標準明列" : "AI 推斷"}</span></span><span class="inline-suffix"><input class="input" type="number" min="0" max="100" step="0.01" data-weight-index="${index}" aria-label="${safe(item.deliverable)}權重百分比" value="${safe(item.weightPercent)}"><b>%</b></span><span class="badge ${item.basis === "explicit" ? "badge-green" : "badge-neutral"}">${item.basis === "explicit" ? "明列" : "推斷"}</span></label>`).join("")}</div></section>
     <div id="plan-validation" style="margin-top:14px">${validationMarkup(errors)}</div>
     <div class="plan-stage-grid">${plan.stages.map(planStageCard).join("")}</div>
     <div class="detail-layout" style="margin-top:15px"><section class="panel"><h3>AI 的安排說明</h3><p class="text-muted" style="margin-top:8px">${safe(plan.aiNote)}</p></section><section class="panel"><h3>採用前提醒</h3><p class="small text-muted" style="margin-top:8px">硬性規則未通過時不能採用。未採用草案離開頁面或重載後會消失。</p></section></div>
-    <div class="form-actions" style="border:0"><button class="btn btn-quiet" data-action="return-to-form">← 返回修改專題資訊</button><button class="btn btn-primary" data-action="adopt-plan" ${errors.length ? "disabled" : ""}>採用此計畫　→</button></div>`;
+    <div class="form-actions" style="border:0"><button class="btn btn-quiet" data-action="return-to-form">${icon("arrow-left")}返回修改專題資訊</button><button class="btn btn-primary" data-action="adopt-plan" ${errors.length ? "disabled" : ""}>採用此計畫　${icon("arrow-right")}</button></div>`;
 }
 function projectListCard(project) {
   const progress = progressOf(project);
@@ -181,9 +222,9 @@ function projectsView() {
   const projects = getProjects();
   const active = projects.filter((project) => projectStatus(project) === "active").sort((a, b) => a.finalDeadline.localeCompare(b.finalDeadline));
   const done = projects.filter((project) => projectStatus(project) === "done").sort((a, b) => a.finalDeadline.localeCompare(b.finalDeadline));
-  return `<div class="page-head"><div><div class="eyebrow">專題總覽</div><h1>我的專題</h1><p class="subhead">${active.length} 個進行中，${done.length} 個已完成</p></div><a class="btn btn-primary" href="#/new">＋ 建立專題</a></div>
-    <section><div class="section-title"><h2>進行中</h2></div>${active.length ? `<div class="project-grid">${active.map(projectListCard).join("")}</div>` : `<div class="panel empty-state"><div class="empty-mark">＋</div><h3>目前沒有進行中的專題</h3><p>建立專題後，AI 會先產生一份可檢查的草案。</p><a class="btn btn-primary" href="#/new">建立專題</a></div>`}</section>
-    <section style="margin-top:26px"><div class="section-title"><h2>已完成 <span class="badge badge-neutral">${done.length}</span></h2><button class="btn btn-quiet btn-small" data-action="toggle-completed">${state.showCompleted ? "收合" : "展開"}</button></div>${state.showCompleted ? (done.length ? `<div class="panel">${done.map((project) => `<div class="completed-row"><span class="badge badge-green">✓</span><a href="#/project/${safe(project.id)}"><strong>${safe(project.name)}</strong></a><span class="small text-muted">${formatShort(project.finalDeadline)} 完成　·　${project.stages.length} 個階段</span><button class="icon-btn" data-action="delete-project" data-project="${safe(project.id)}" aria-label="刪除 ${safe(project.name)}">⌫</button></div>`).join("")}</div>` : `<div class="panel empty-state"><p>完成所有子任務後，專題會自動移到這裡。</p></div>`) : ""}</section>`;
+  return `<div class="page-head"><div><div class="eyebrow">專題總覽</div><h1>我的專題</h1><p class="subhead">${active.length} 個進行中，${done.length} 個已完成</p></div><a class="btn btn-primary" href="#/new">${icon("plus")}建立專題</a></div>
+    <section><div class="section-title"><h2>進行中</h2></div>${active.length ? `<div class="project-grid">${active.map(projectListCard).join("")}</div>` : `<div class="panel empty-state"><div class="empty-mark">${icon("plus")}</div><h3>目前沒有進行中的專題</h3><p>建立專題後，AI 會先產生一份可檢查的草案。</p><a class="btn btn-primary" href="#/new">建立專題</a></div>`}</section>
+    <section style="margin-top:26px"><div class="section-title"><h2>已完成 <span class="badge badge-neutral">${done.length}</span></h2><button class="btn btn-quiet btn-small" data-action="toggle-completed">${state.showCompleted ? "收合" : "展開"}</button></div>${state.showCompleted ? (done.length ? `<div class="panel">${done.map((project) => `<div class="completed-row"><span class="badge badge-green">${icon("check")}</span><a href="#/project/${safe(project.id)}"><strong>${safe(project.name)}</strong></a><span class="small text-muted">${formatShort(project.finalDeadline)} 完成　·　${project.stages.length} 個階段</span><button class="icon-btn" data-action="delete-project" data-project="${safe(project.id)}" aria-label="刪除 ${safe(project.name)}">${icon("trash")}</button></div>`).join("")}</div>` : `<div class="panel empty-state"><p>完成所有子任務後，專題會自動移到這裡。</p></div>`) : ""}</section>`;
 }
 function detailTask(project, stage, task) {
   const late = taskIsLate(task);
@@ -205,15 +246,15 @@ function projectDetailView(id) {
       const stageDone = stage.tasks.filter((task) => task.done).length;
       const stageLate = stageIsLate(stage);
       const stagePct = stage.tasks.reduce((sum, task) => sum + (task.done ? task.hours : 0), 0) / Math.max(1, stage.tasks.reduce((sum, task) => sum + task.hours, 0)) * 100;
-      return `<details class="panel stage-progress-card ${stageLate ? "late-card" : ""}" ${index < 2 || stageLate ? "open" : ""}><summary><div class="stage-progress-head"><span class="stage-number">${index + 1}</span><div style="flex:1"><div class="project-card-head"><h3>${safe(stage.name)}</h3><span class="badge ${stageLate ? "badge-orange" : stageDone === stage.tasks.length ? "badge-green" : "badge-neutral"}">${stageLate ? "落後" : stageDone === stage.tasks.length ? "已完成" : stageDone ? "進行中" : "未開始"}</span></div><p class="stage-summary">${formatShort(stage.startDate)}–${formatShort(stage.dueDate)}　·　${stageDone} / ${stage.tasks.length} 完成</p><div class="progress-track" style="margin:8px 0 0"><div class="progress-fill ${stageLate ? "late" : ""}" style="width:${stagePct}%"></div></div></div></div></summary><div class="stage-progress-body">${stage.tasks.map((task) => detailTask(project, stage, task)).join("")}<div class="stage-footer"><button class="add-task" data-action="add-project-task" data-project="${safe(project.id)}" data-stage="${safe(stage.id)}" ${stage.tasks.length >= 5 ? "disabled" : ""}>＋ 新增子任務</button><button class="btn btn-secondary btn-small stage-edit-btn" data-action="edit-stage" data-stage="${safe(stage.id)}">✎　編輯階段</button></div></div></details>`;
+      return `<details class="panel stage-progress-card ${stageLate ? "late-card" : ""}" ${index < 2 || stageLate ? "open" : ""}><summary><div class="stage-progress-head"><span class="stage-number">${index + 1}</span><div style="flex:1"><div class="project-card-head"><h3>${safe(stage.name)}</h3><span class="badge ${stageLate ? "badge-orange" : stageDone === stage.tasks.length ? "badge-green" : "badge-neutral"}">${stageLate ? "落後" : stageDone === stage.tasks.length ? "已完成" : stageDone ? "進行中" : "未開始"}</span></div><p class="stage-summary">${formatShort(stage.startDate)}–${formatShort(stage.dueDate)}　·　${stageDone} / ${stage.tasks.length} 完成</p><div class="progress-track" style="margin:8px 0 0"><div class="progress-fill ${stageLate ? "late" : ""}" style="width:${stagePct}%"></div></div></div></div></summary><div class="stage-progress-body">${stage.tasks.map((task) => detailTask(project, stage, task)).join("")}<div class="stage-footer"><button class="add-task" data-action="add-project-task" data-project="${safe(project.id)}" data-stage="${safe(stage.id)}" ${stage.tasks.length >= 5 ? "disabled" : ""}>${icon("plus")}新增子任務</button><button class="btn btn-secondary btn-small stage-edit-btn" data-action="edit-stage" data-stage="${safe(stage.id)}">${icon("edit")}編輯階段</button></div></div></details>`;
     }).join("")}</div>
-      <aside class="stack"><section class="panel"><div class="section-title"><h3>專題資訊</h3><button class="icon-btn" data-action="edit-project" data-project="${safe(project.id)}" aria-label="編輯專題資訊">✎</button></div><dl class="project-info-list"><div><dt>要交的成品</dt><dd>${safe(project.deliverables.join("、"))}</dd></div><div><dt>每週可投入</dt><dd>${safe(project.weeklyHours)} 小時</dd></div><div><dt>評分標準與老師要求</dt><dd>${safe(project.rubric || "未提供")}</dd></div></dl></section><section class="panel"><h3>成品權重</h3><div class="weight-list" style="margin-top:12px">${project.deliverableWeights.map((item) => `<div class="weight-row"><span>${safe(item.deliverable)}<br><span class="small text-muted">${item.basis === "explicit" ? "評分標準明列" : "AI 推斷"}</span></span><strong>${safe(item.weightPercent)}%</strong><span></span></div>`).join("")}</div></section><section class="panel"><h3>AI 的安排說明</h3><p class="small text-muted" style="margin-top:7px">${safe(project.aiNote)}</p></section></aside>
+      <aside class="stack"><section class="panel"><div class="section-title"><h3>專題資訊</h3><button class="icon-btn" data-action="edit-project" data-project="${safe(project.id)}" aria-label="編輯專題資訊">${icon("edit")}</button></div><dl class="project-info-list"><div><dt>要交的成品</dt><dd>${safe(project.deliverables.join("、"))}</dd></div><div><dt>每週可投入</dt><dd>${safe(project.weeklyHours)} 小時</dd></div><div><dt>評分標準與老師要求</dt><dd>${safe(project.rubric || "未提供")}</dd></div></dl></section><section class="panel"><h3>成品權重</h3><div class="weight-list" style="margin-top:12px">${project.deliverableWeights.map((item) => `<div class="weight-row"><span>${safe(item.deliverable)}<br><span class="small text-muted">${item.basis === "explicit" ? "評分標準明列" : "AI 推斷"}</span></span><strong>${safe(item.weightPercent)}%</strong><span></span></div>`).join("")}</div></section><section class="panel"><h3>AI 的安排說明</h3><p class="small text-muted" style="margin-top:7px">${safe(project.aiNote)}</p></section></aside>
     </div>`;
 }
 function showModal(title, content, widthClass = "") {
   const modalRoot = document.querySelector("#modal-root");
   if (!modalRoot) return;
-  modalRoot.innerHTML = `<div class="modal-backdrop" data-action="backdrop"><section class="modal ${widthClass}" role="dialog" aria-modal="true" aria-label="${safe(title)}"><div class="modal-head"><h2>${safe(title)}</h2><button class="icon-btn" data-action="close-modal" aria-label="關閉">×</button></div>${content}</section></div>`;
+  modalRoot.innerHTML = `<div class="modal-backdrop" data-action="backdrop"><section class="modal ${widthClass}" role="dialog" aria-modal="true" aria-label="${safe(title)}"><div class="modal-head"><h2>${safe(title)}</h2><button class="icon-btn" data-action="close-modal" aria-label="關閉">${icon("x")}</button></div>${content}</section></div>`;
 }
 function editProjectModal(project) {
   showModal("編輯專題資訊", `<form data-form="project-info" data-project="${safe(project.id)}" class="form-grid">
@@ -361,17 +402,18 @@ async function handleSubmit(event) {
     event.preventDefault();
     saveCreateFormFromDOM();
     const formState = state.form;
-    if (!formState.name.trim()) return toast("請輸入專題名稱。", "error");
-    if (!formState.finalDeadline || formState.finalDeadline <= localISODate()) return toast("最終 deadline 必須晚於今天。", "error");
-    if (!formState.deliverables.length) return toast("請至少選擇一項成品。", "error");
-    if (!(formState.weeklyHours > 0)) return toast("每週可投入時數必須大於 0。", "error");
+    clearFieldErrors(form);
+    if (!formState.name.trim()) return showFieldError(form.querySelector("#project-name"), "請輸入專題名稱。");
+    if (!formState.finalDeadline || formState.finalDeadline <= localISODate()) return showFieldError(form.querySelector("#final-deadline"), "最終 deadline 必須晚於今天。");
+    if (!formState.deliverables.length) return showFieldError(form.querySelector('[data-action="toggle-deliverable"]'), "請至少選擇一項成品。");
+    if (!(formState.weeklyHours > 0)) return showFieldError(form.querySelector("#weekly-hours"), "每週可投入時數必須大於 0。");
     const button = form.querySelector('[type="submit"]');
-    button.disabled = true; button.textContent = "正在產生草案…";
+    button.disabled = true; button.innerHTML = `<span class="spinner" aria-hidden="true"></span>正在產生草案…`;
     try {
       state.plan = await generateAIPlan({ ...formState, deliverables: [...formState.deliverables] });
       routeTo("/plan");
     } catch (error) {
-      button.disabled = false; button.textContent = "✦　讓 AI 拆解專題";
+      button.disabled = false; button.innerHTML = `${icon("sparkles")}讓 AI 拆解專題`;
       toast(error.message || "AI 暫時無法產生計畫，請檢查輸入後重試。", "error");
     }
     return;
@@ -534,6 +576,8 @@ async function handleClick(event) {
   if (action === "toggle-completed") { state.showCompleted = !state.showCompleted; render(); return; }
 }
 function handleInput(event) {
+  const errorField = event.target.closest?.(".field.has-error");
+  if (errorField) { errorField.classList.remove("has-error"); errorField.querySelector(".field-error")?.remove(); event.target.removeAttribute("aria-invalid"); event.target.removeAttribute("aria-describedby"); }
   const target = event.target;
   if (target.id === "create-form" || target.closest("#create-form")) {
     saveCreateFormFromDOM();

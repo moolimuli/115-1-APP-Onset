@@ -55,8 +55,8 @@ p { margin: 0; }
 .panel, .card { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; box-shadow: var(--shadow); }
 .panel { padding: 24px; }
 .card { padding: 20px; }
-.btn { border: 1px solid transparent; border-radius: 12px; padding: 10px 16px; font-size: 13px; font-weight: 700; min-height: 42px; display: inline-flex; gap: 8px; align-items: center; justify-content: center; transition: transform .15s ease, background .15s ease, border-color .15s ease; }
-.btn:hover { transform: translateY(-1px); }
+.btn { border: 1px solid transparent; border-radius: 12px; padding: 10px 16px; font-size: 13px; font-weight: 700; min-height: 42px; display: inline-flex; gap: 8px; align-items: center; justify-content: center; transition: transform .12s ease, background .15s ease, border-color .15s ease, color .15s ease, box-shadow .15s ease; }
+.btn:active { transform: scale(.98); }
 .btn-primary { color: white; background: var(--green); }
 .btn-primary:hover { background: var(--green-dark); }
 .btn-secondary { color: var(--ink); background: white; border-color: #dce3df; }
@@ -64,6 +64,8 @@ p { margin: 0; }
 .btn-quiet { color: var(--muted); background: transparent; border-color: transparent; }
 .btn-quiet:hover { color: var(--ink); background: #f0f3f1; }
 .btn-danger { color: var(--red); background: #fff; border-color: #f0d6d1; }
+.btn-danger:hover { background: #fdf1ee; border-color: #e5b9b0; }
+.btn-primary:focus-visible { outline-color: rgba(12,117,103,.4); }
 .btn-small { min-height: 34px; padding: 6px 10px; font-size: 12px; border-radius: 8px; }
 .icon-btn { width: 36px; height: 36px; display: inline-grid; place-items: center; background: transparent; border: 1px solid transparent; border-radius: 10px; color: #77817e; }
 .icon-btn:hover { background: #f1f4f2; color: var(--ink); }
@@ -86,7 +88,7 @@ p { margin: 0; }
 .task-row:first-child { border-top: 0; }
 .task-checkbox { appearance: none; width: 19px; height: 19px; margin: 0; border: 1.5px solid #c7d1cc; border-radius: 5px; background: white; display: grid; place-items: center; cursor: pointer; }
 .task-checkbox:checked { background: var(--green); border-color: var(--green); }
-.task-checkbox:checked::after { content: "✓"; color: white; font-size: 13px; line-height: 1; font-weight: 700; }
+.task-checkbox:checked::after { content: ""; width: 5px; height: 9px; border: solid #fff; border-width: 0 2px 2px 0; transform: translateY(-1px) rotate(45deg); }
 .task-title { font-weight: 700; font-size: 14px; }
 .task-title.done { color: #929b97; text-decoration: line-through; }
 .task-meta { color: var(--muted); font-size: 12px; margin-top: 2px; }
@@ -122,8 +124,10 @@ p { margin: 0; }
 .field { display: grid; gap: 8px; }
 .field.full { grid-column: 1/-1; }
 .field label, .field-label { font-size: 13px; font-weight: 700; }
-.input, .textarea, .select { width: 100%; border: 1px solid #dce3df; border-radius: 12px; padding: 12px 12px; color: var(--ink); background: white; }
-.input:focus, .textarea:focus, .select:focus { border-color: var(--green); outline: 3px solid rgba(12,117,103,.12); }
+.input, .textarea, .select { width: 100%; min-height: 40px; border: 1px solid #d5ddd9; transition: border-color .15s ease, box-shadow .15s ease; border-radius: 12px; padding: 12px 12px; color: var(--ink); background: white; }
+.input:hover, .textarea:hover, .select:hover { border-color: #b9c7c1; }
+.input:focus, .textarea:focus, .select:focus { border-color: var(--green); outline: none; box-shadow: 0 0 0 3px rgba(12,117,103,.14); }
+.input::placeholder, .textarea::placeholder { color: #8a9490; }
 .textarea { min-height: 130px; resize: vertical; line-height: 1.55; }
 .help-text { color: var(--muted); font-size: 12px; }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
@@ -345,3 +349,28 @@ p { margin: 0; }
 .deadline-panel .deadline-list { grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; }
 .deadline-panel .deadline-row, .deadline-panel .deadline-row:first-child { border: 1px solid var(--line); border-radius: 12px; padding: 12px; }
 .deadline-panel .deadline-row:hover { border-color: #c6d8d1; }
+
+/* 圖示 */
+.icon { width: 1.15em; height: 1.15em; flex: none; vertical-align: -0.2em; }
+.icon-btn .icon, .menu-toggle .icon { width: 18px; height: 18px; }
+.empty-mark .icon { width: 26px; height: 26px; }
+.step-number .icon { width: 14px; height: 14px; }
+.badge .icon { width: 13px; height: 13px; }
+.chip .icon { width: 14px; height: 14px; }
+.menu-toggle { color: var(--ink); }
+/* Google 登入按鈕（依 Google 品牌規範：白底、灰框、彩色 G） */
+.btn-google { color: #1f1f1f; background: #fff; border-color: #747775; font-weight: 500; min-height: 44px; gap: 12px; }
+.btn-google:hover { background: #f8faf9; box-shadow: 0 1px 3px rgba(60,64,67,.18); }
+.google-mark { width: 18px; height: 18px; flex: none; }
+/* 欄位錯誤 */
+.field.has-error .input, .field.has-error .textarea { border-color: #c4553f; box-shadow: 0 0 0 3px rgba(196,85,63,.12); }
+.field.has-error .chip-group .chip { border-color: #e3b3a8; }
+.field-error { display: flex; align-items: center; gap: 6px; margin: 2px 0 0; color: #a34132; font-size: 13px; }
+.field-error .icon { width: 15px; height: 15px; }
+/* 產生中 */
+.spinner { width: 15px; height: 15px; border-radius: 50%; border: 2px solid rgba(255,255,255,.45); border-top-color: #fff; animation: spin .7s linear infinite; flex: none; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; } }
+.form-grid { align-items: start; }
+.add-task { display: flex; align-items: center; justify-content: center; gap: 6px; }
+.breadcrumb a, .breadcrumb button { display: inline-flex; align-items: center; gap: 4px; }
