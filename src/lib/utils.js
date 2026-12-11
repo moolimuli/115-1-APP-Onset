@@ -82,7 +82,7 @@ export function htmlEscape(value = "") {
 export function dateLabel(iso, today = localISODate()) {
   if (!iso) return "未設定";
   const diff = dateDiff(today, iso);
-  if (diff < 0) return `晚了 ${Math.abs(diff)} 天`;
+  if (diff < 0) return `原定 ${formatShort(iso)}`;
   if (diff === 0) return "今天";
   if (diff === 1) return "明天";
   return formatShort(iso);
