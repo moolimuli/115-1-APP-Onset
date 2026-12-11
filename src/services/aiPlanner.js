@@ -6,9 +6,11 @@ import {
 } from "https://www.gstatic.com/firebasejs/13.5.0/firebase-ai.js";
 import { firebaseApp, firebaseAppCheckInitialized } from "../lib/firebase.js";
 import { addDays, bufferDays, localISODate } from "../lib/utils.js";
+import { withTimeout } from "../lib/withTimeout.js";
 import { validatePlan } from "./mockPlanner.js";
 
 const MODEL_NAME = "gemini-3.8-flash";
+const AI_REQUEST_TIMEOUT_MS = 45_000;
 
 const responseSchema = Schema.object({
   properties: {
@@ -158,6 +160,9 @@ function normalizeResponse(data, input) {
 function mapServiceError(error) {
   const message = String(error?.message || error || "");
   if (/AI 回應|AI 草案|正式 AI 尚未啟用/.test(message)) return error;
+  if (/AI_REQUEST_TIMEOUT/.test(message)) {
+    return new Error("AI 回應時間較長，已停止等待。請稍後重試；草案尚未儲存。");
+  }
   if (/permission.?denied|PERMISSION_DENIED|app.?check|403/i.test(message)) {
     return new Error("AI 服務尚未完成 Firebase AI Logic／App Check 設定，請稍後重試。草案尚未儲存。");
   }
@@ -196,7 +201,11 @@ function buildPrompt(input) {
 
 export async function generateAIPlan(input) {
   try {
-    const result = await getModel().generateContent(buildPrompt(input));
+    const result = await withTimeout(
+      getModel().generateContent(buildPrompt(input)),
+      AI_REQUEST_TIMEOUT_MS,
+      "AI_REQUEST_TIMEOUT",
+    );
     const response = await result.response;
     const text = response.text();
     let data;
