@@ -1,13 +1,13 @@
-# 伊始 Onset 前端示範
+# 伊始 Onset
 
-本階段使用 HTML、CSS 與原生 JavaScript。Firebase 專案與 Web App 已建立，Google 登入已啟用，Firestore Standard 資料庫與 UID 隔離規則已部署。AI 計畫目前仍使用本機模擬服務。
+本階段使用 HTML、CSS 與原生 JavaScript。Firebase 專案與 Web App 已建立，Google 登入已啟用，Firestore Standard 資料庫與 UID 隔離規則已部署。Firebase AI Logic 已啟用 Gemini Developer API；前端已接上 Gemini 草案產生器。未採用的草案只留在瀏覽器記憶體，採用後才寫入 Firestore。
 
 ## Firebase 設定
 
 - Firebase 專案顯示名稱：`Onset Project`
 - Project ID：`onset-115-1-app-2026`
 - Web App 暱稱：`Onset Web App`
-- 建立時使用 Spark 方案，Google Analytics 與 Gemini in Firebase Console 輔助功能未啟用。
+- 目前為 Spark 方案；Google Analytics 未啟用。Gemini Developer API 透過 Firebase AI Logic provisioned。
 - `src/lib/firebaseConfig.js` 保存 Firebase Web SDK 的公開用戶端設定；這些值本身不是授權機制。
 - `src/services/firebaseAuth.js` 處理 Google 登入、登出及登入狀態。
 - `src/services/firestoreProjectRepository.js` 讀寫 `users/{uid}/projects/{projectId}`，每次只讀取目前登入者的專題。
@@ -34,8 +34,11 @@ GitHub Pages：https://moolimuli.github.io/115-1-APP-Onset/
 
 - `src/app.js`：頁面呈現、導覽及互動流程
 - `src/services/mockAuth.js`、`src/services/mockProjectRepository.js`：保留的舊示範服務，目前不由 `src/app.js` 載入
-- `src/services/mockPlanner.js`：以固定規則模擬 AI 拆解與排程，並驗證規格限制
+- `src/services/aiPlanner.js`：呼叫 Gemini 產生 JSON 計畫，轉換為草案並套用排程驗證
+- `src/services/mockPlanner.js`：共用計畫與排程規則驗證
 - `src/lib/utils.js`：日期、完成度、狀態及 HTML 安全處理
 - `src/lib/firebaseConfig.js`、`src/lib/firebase.js`：Firebase Web App 設定與 SDK 初始化
 
-AI 計畫產生目前仍為本機模擬；Google 登入與 Firestore 專題保存已完成串接。
+Firebase AI Logic 已強制 App Check。reCAPTCHA Enterprise API 已啟用，Onset Web App 已註冊 Fraud Defense provider；網站金鑰僅允許 `moolimuli.github.io` 網域，公開 site key 設於 `src/lib/firebaseConfig.js`。Cloud Billing 尚未啟用，未加入付費試用或升級方案。reCAPTCHA Enterprise 每月前 10,000 次 assessment 免費（依 Google Cloud 組織合併計算）；超量可能產生費用，因此維持 Cloud Billing 關閉。Gemini Developer API 使用 Firebase AI Logic 免費層，僅受免費額度與速率限制，不啟用付費方案。
+
+localhost 使用 App Check debug provider；每次本機測試產生的 debug token 都必須暫時登記於 Firebase Console，驗收後刪除，且不得提交到版本庫。本機 Gemini 草案產生與排程驗證已通過；正式 GitHub Pages 請求待部署後驗收。未採用的 AI 草案不會寫入 Firestore。

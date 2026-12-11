@@ -1,6 +1,7 @@
 import { authErrorMessage, signInWithGoogle, signOutUser, watchAuthState } from "./services/firebaseAuth.js";
 import { clearProjectCache, deleteProject, getProject, listProjects, loadProjects, saveProject, subscribeProjectChanges } from "./services/firestoreProjectRepository.js";
-import { generateMockPlan, validatePlan } from "./services/mockPlanner.js";
+import { generateAIPlan } from "./services/aiPlanner.js";
+import { validatePlan } from "./services/mockPlanner.js";
 import { addDays, allTasks, dateDiff, dateLabel, formatLong, formatShort, htmlEscape, localISODate, mondayOf, progressOf, projectIsLate, projectStatus, stageIsLate, taskIsLate } from "./lib/utils.js";
 
 const root = document.querySelector("#app-root");
@@ -136,7 +137,7 @@ function newProjectView() {
       <div class="field full"><span class="field-label">要交的成品 <span class="text-muted">*</span></span><div class="chip-group">${choices.map((item) => `<button type="button" class="chip ${form.deliverables.includes(item) ? "selected" : ""}" data-action="toggle-deliverable" data-value="${safe(item)}" aria-pressed="${form.deliverables.includes(item)}">${safe(item)}</button>`).join("")}
         ${form.deliverables.filter((item) => !choices.includes(item)).map((item) => `<button type="button" class="chip selected" data-action="remove-deliverable" data-value="${safe(item)}">${safe(item)} ×</button>`).join("")}</div>
         <div class="inline-add"><label class="sr-only" for="other-deliverable">其他成品名稱</label><input class="input" id="other-deliverable" maxlength="40" placeholder="其他成品，例如：海報" value="${safe(form.otherDeliverable)}"><button type="button" class="btn btn-secondary btn-small" data-action="add-deliverable">＋ 新增成品</button></div></div>
-      <div class="field full"><label for="rubric">評分標準與老師的要求</label><textarea class="textarea" id="rubric" name="rubric" maxlength="2000" placeholder="直接貼上作業說明或評分標準。AI 會優先參考明列的比重；未提供時會標示推斷。">${safe(form.rubric)}</textarea><div class="help-row"><span class="help-text">評分標準可留空；不要貼入不必要的個人敏感資料。</span><span class="help-text" id="rubric-count">${form.rubric.length} / 2000 字</span></div></div>
+      <div class="field full"><label for="rubric">評分標準與老師的要求</label><textarea class="textarea" id="rubric" name="rubric" maxlength="2000" placeholder="直接貼上作業說明或評分標準。AI 會優先參考明列的比重；未提供時會標示推斷。">${safe(form.rubric)}</textarea><div class="help-row"><span class="help-text">按下「讓 AI 拆解專題」時，專題名稱、成品、評分標準、期限與可投入時數會傳送至 Google Gemini（Firebase AI Logic）產生草案；請勿貼入不必要的個人敏感資料。</span><span class="help-text" id="rubric-count">${form.rubric.length} / 2000 字</span></div></div>
       <div class="field full"><span class="field-label">每週大約可投入的時間 <span class="text-muted">*</span></span><div class="segmented">${[3, 5, 10, 15].map((hours) => `<button type="button" data-action="preset-hours" data-hours="${hours}" class="${Number(form.weeklyHours) === hours ? "selected" : ""}">${hours === 15 ? "15 小時以上" : `${hours} 小時`}</button>`).join("")}</div><div class="inline-add"><label for="weekly-hours" class="help-text">自訂每週時數</label><input class="input hours-input" type="number" id="weekly-hours" name="weeklyHours" min="0.01" step="0.01" required value="${safe(form.weeklyHours)}"></div></div>
     </div><div class="form-actions"><button type="button" class="btn btn-quiet" data-action="cancel-create">取消</button><button class="btn btn-primary" type="submit" id="generate-button">✦　讓 AI 拆解專題</button></div></form>
     <aside class="stack"><section class="rule-card"><h3>AI 會依照這些規則排程</h3><ul><li>分成 3–6 個階段，每個階段 2–5 個子任務</li><li>每週排入的時數不超過你填的可投入時間</li><li>評分比重越高的成品，分配越多時間</li><li>最終 deadline 前預留緩衝天數</li></ul></section><section class="note-card"><h3>產生後先讓你檢查</h3><p>AI 的結果是草案，你可以修改階段、子任務和日期，按下「採用此計畫」後才會開始追蹤。草案在採用前不會存檔。</p></section></aside></div>`;
@@ -370,11 +371,11 @@ async function handleSubmit(event) {
     const button = form.querySelector('[type="submit"]');
     button.disabled = true; button.textContent = "正在產生草案…";
     try {
-      state.plan = await generateMockPlan({ ...formState, deliverables: [...formState.deliverables] });
+      state.plan = await generateAIPlan({ ...formState, deliverables: [...formState.deliverables] });
       routeTo("/plan");
     } catch (error) {
       button.disabled = false; button.textContent = "✦　讓 AI 拆解專題";
-      toast(error.message || "模擬 AI 暫時無法產生計畫，請調整輸入後再試。", "error");
+      toast(error.message || "AI 暫時無法產生計畫，請檢查輸入後重試。", "error");
     }
     return;
   }
