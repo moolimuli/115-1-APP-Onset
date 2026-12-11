@@ -402,3 +402,25 @@ p { margin: 0; }
 @media (max-width: 640px) { .skeleton-stages { grid-template-columns: 1fr; } .focus-body .btn { width: 100%; } }
 .stage-timeline > .stage-progress-card { margin-bottom: 20px; }
 .stage-timeline::before { background: #c9ddd6; }
+
+/* 第四階段：空狀態與動畫 */
+.empty-state h2, .empty-state h3 { font-size: 16px; }
+.empty-state .empty-mark { width: 56px; height: 56px; border-radius: 16px; background: linear-gradient(180deg, #eef7f4, #e2f1ec); box-shadow: inset 0 0 0 1px #d3e8e1; }
+.empty-state .btn { margin-top: 4px; }
+.page-wrap.enter > * { animation: rise .22s ease-out both; }
+.page-wrap.enter > *:nth-child(2) { animation-delay: .03s; }
+.page-wrap.enter > *:nth-child(3) { animation-delay: .06s; }
+.page-wrap.enter > *:nth-child(n+4) { animation-delay: .09s; }
+@keyframes rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+.modal { animation: rise .18s ease-out both; }
+.modal-backdrop { animation: fade .15s ease-out both; }
+@keyframes fade { from { opacity: 0; } }
+.task-checkbox { transition: background .15s ease, border-color .15s ease; }
+.task-checkbox:hover { border-color: var(--green); }
+a:focus-visible, button:focus-visible, .task-checkbox:focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
+@media (max-width: 640px) {
+  .focus-body { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px 12px; align-items: start; }
+  .focus-body .focus-check { margin-top: 2px; }
+  .focus-body .task-date { grid-column: 2; justify-self: start; }
+  .focus-body .btn { grid-column: 1 / -1; }
+}

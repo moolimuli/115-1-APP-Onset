@@ -78,8 +78,11 @@ function header(active = "home") {
     <div class="header-actions"><a class="btn btn-primary btn-small header-create" href="#/new">${icon("plus")}建立專題</a><button class="avatar" data-action="toggle-user-menu" aria-label="開啟使用者選單" title="${safe(state.user?.email)}">${safe(state.user?.initials || "學")}</button>${state.userMenu ? `<div class="user-menu"><span>${safe(state.user?.email)}</span><button data-action="logout">登出</button></div>` : ""}</div>
   </div></header>`;
 }
+let lastShellRoute = "";
 function shell(content, active = "home") {
-  root.innerHTML = `${header(active)}<main class="page-wrap">${content}</main><div id="modal-root"></div>`;
+  const enter = currentRoute() !== lastShellRoute;
+  lastShellRoute = currentRoute();
+  root.innerHTML = `${header(active)}<main class="page-wrap ${enter ? "enter" : ""}">${content}</main><div id="modal-root"></div>`;
 }
 function loginView() {
   root.innerHTML = `<main class="login-page">
@@ -233,7 +236,7 @@ function detailTask(project, stage, task) {
 }
 function projectDetailView(id) {
   const project = getProjectById(id);
-  if (!project) return `<div class="panel empty-state"><div class="empty-mark">?</div><h2>找不到這個專題</h2><a class="btn btn-primary" href="#/projects">返回我的專題</a></div>`;
+  if (!project) return `<div class="panel empty-state"><div class="empty-mark">${icon("search")}</div><h2>找不到這個專題</h2><a class="btn btn-primary" href="#/projects">返回我的專題</a></div>`;
   const progress = progressOf(project);
   const late = projectIsLate(project);
   const remaining = dateDiff(localISODate(), project.finalDeadline);
