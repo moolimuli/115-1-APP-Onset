@@ -4,6 +4,7 @@ import {
   getDoc,
   getDocs,
   getFirestore,
+  onSnapshot,
   serverTimestamp,
   setDoc,
   writeBatch,
@@ -16,6 +17,7 @@ export const db = getFirestore(firebaseApp);
 let cacheUid = null;
 let projectCache = [];
 const createdAtByProject = new Map();
+let activeProjectSubscription = null;
 
 function projectsCollection(uid) {
   return collection(db, "users", uid, "projects");
@@ -27,6 +29,110 @@ function stagesCollection(projectRef) {
 
 function tasksCollection(stageRef) {
   return collection(stageRef, "tasks");
+}
+
+export function subscribeProjectChanges(uid, onChange, onError = () => {}) {
+  activeProjectSubscription?.stop();
+
+  const subscription = {
+    uid,
+    disposed: false,
+    timer: null,
+    projectsUnsubscribe: null,
+    projectWatchers: new Map(),
+    stop: null,
+  };
+
+  const reportError = (error) => {
+    if (!subscription.disposed) onError(error);
+  };
+
+  const scheduleRefresh = () => {
+    if (subscription.disposed) return;
+    clearTimeout(subscription.timer);
+    subscription.timer = setTimeout(async () => {
+      if (subscription.disposed) return;
+      try {
+        await loadProjects(uid);
+        if (!subscription.disposed && activeProjectSubscription === subscription) {
+          onChange(listProjects(uid));
+        }
+      } catch (error) {
+        reportError(error);
+      }
+    }, 180);
+  };
+
+  const stopProjectWatcher = (watcher) => {
+    watcher.stagesUnsubscribe?.();
+    for (const stageWatcher of watcher.stageWatchers.values()) {
+      stageWatcher.tasksUnsubscribe?.();
+    }
+  };
+
+  const watchProject = (projectId) => {
+    const projectRef = doc(db, "users", uid, "projects", projectId);
+    const watcher = { stagesUnsubscribe: null, stageWatchers: new Map(), hasSnapshot: false };
+
+    watcher.stagesUnsubscribe = onSnapshot(stagesCollection(projectRef), (snapshot) => {
+      const stageIds = new Set(snapshot.docs.map((stage) => stage.id));
+      for (const [stageId, stageWatcher] of watcher.stageWatchers) {
+        if (!stageIds.has(stageId)) {
+          stageWatcher.tasksUnsubscribe?.();
+          watcher.stageWatchers.delete(stageId);
+        }
+      }
+
+      for (const stageSnapshot of snapshot.docs) {
+        if (watcher.stageWatchers.has(stageSnapshot.id)) continue;
+        const stageRef = doc(projectRef, "stages", stageSnapshot.id);
+        const stageWatcher = { tasksUnsubscribe: null };
+        let hasTaskSnapshot = false;
+        stageWatcher.tasksUnsubscribe = onSnapshot(tasksCollection(stageRef), () => {
+          if (hasTaskSnapshot) scheduleRefresh();
+          hasTaskSnapshot = true;
+        }, reportError);
+        watcher.stageWatchers.set(stageSnapshot.id, stageWatcher);
+      }
+
+      if (watcher.hasSnapshot) scheduleRefresh();
+      watcher.hasSnapshot = true;
+    }, reportError);
+
+    return watcher;
+  };
+
+  subscription.stop = () => {
+    if (subscription.disposed) return;
+    subscription.disposed = true;
+    clearTimeout(subscription.timer);
+    subscription.projectsUnsubscribe?.();
+    for (const watcher of subscription.projectWatchers.values()) stopProjectWatcher(watcher);
+    subscription.projectWatchers.clear();
+    if (activeProjectSubscription === subscription) activeProjectSubscription = null;
+  };
+
+  activeProjectSubscription = subscription;
+  subscription.projectsUnsubscribe = onSnapshot(projectsCollection(uid), (snapshot) => {
+    const projectIds = new Set(snapshot.docs.map((project) => project.id));
+    for (const [projectId, watcher] of subscription.projectWatchers) {
+      if (!projectIds.has(projectId)) {
+        stopProjectWatcher(watcher);
+        subscription.projectWatchers.delete(projectId);
+      }
+    }
+
+    for (const projectSnapshot of snapshot.docs) {
+      if (!subscription.projectWatchers.has(projectSnapshot.id)) {
+        subscription.projectWatchers.set(projectSnapshot.id, watchProject(projectSnapshot.id));
+      }
+    }
+
+    if (subscription.hasProjectsSnapshot) scheduleRefresh();
+    subscription.hasProjectsSnapshot = true;
+  }, reportError);
+
+  return subscription.stop;
 }
 
 async function loadProject(projectSnapshot, uid) {

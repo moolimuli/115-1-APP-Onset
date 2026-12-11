@@ -1,5 +1,5 @@
 import { authErrorMessage, signInWithGoogle, signOutUser, watchAuthState } from "./services/firebaseAuth.js";
-import { clearProjectCache, deleteProject, getProject, listProjects, loadProjects, saveProject } from "./services/firestoreProjectRepository.js";
+import { clearProjectCache, deleteProject, getProject, listProjects, loadProjects, saveProject, subscribeProjectChanges } from "./services/firestoreProjectRepository.js";
 import { generateMockPlan, validatePlan } from "./services/mockPlanner.js";
 import { addDays, allTasks, dateDiff, dateLabel, formatLong, formatShort, htmlEscape, localISODate, mondayOf, progressOf, projectIsLate, projectStatus, stageIsLate, taskIsLate } from "./lib/utils.js";
 
@@ -272,8 +272,21 @@ async function persistProject(project, successMessage) {
 }
 
 let authRevision = 0;
+let unsubscribeProjectChanges = () => {};
+
+function watchProjectChanges(uid, revision) {
+  unsubscribeProjectChanges();
+  unsubscribeProjectChanges = subscribeProjectChanges(uid, () => {
+    if (revision === authRevision) render();
+  }, (error) => {
+    if (revision === authRevision) console.error("Firestore project sync failed", error);
+  });
+}
+
 async function handleAuthState(firebaseUser) {
   const revision = ++authRevision;
+  unsubscribeProjectChanges();
+  unsubscribeProjectChanges = () => {};
   state.authReady = true;
   state.user = firebaseUser ? {
     uid: firebaseUser.uid,
@@ -295,6 +308,7 @@ async function handleAuthState(firebaseUser) {
   render();
   try {
     await loadProjects(firebaseUser.uid);
+    if (revision === authRevision) watchProjectChanges(firebaseUser.uid, revision);
   } catch {
     state.projectsError = "讀取雲端專題失敗，請檢查網路與 Firebase Firestore 設定。";
   }
@@ -447,7 +461,7 @@ async function handleClick(event) {
   if (action === "reload-projects") {
     if (!state.user) return;
     state.projectsLoading = true; state.projectsError = null; render();
-    try { await loadProjects(state.user.uid); }
+    try { await loadProjects(state.user.uid); watchProjectChanges(state.user.uid, authRevision); }
     catch { state.projectsError = "請檢查網路連線與 Firebase Firestore 設定後重試。"; }
     state.projectsLoading = false; render(); return;
   }
@@ -544,6 +558,8 @@ function bindEvents() {
 bindEvents();
 render();
 watchAuthState(handleAuthState, () => {
+  unsubscribeProjectChanges();
+  unsubscribeProjectChanges = () => {};
   state.authReady = true;
   state.user = null;
   state.projectsLoading = false;
