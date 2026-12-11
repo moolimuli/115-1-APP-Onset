@@ -1,12 +1,12 @@
 import { authErrorMessage, signInWithGoogle, signOutUser, watchAuthState } from "./services/firebaseAuth.js";
 import { clearProjectCache, deleteProject, getProject, listProjects, loadProjects, saveProject, subscribeProjectChanges } from "./services/firestoreProjectRepository.js";
 import { generateAIPlan } from "./services/aiPlanner.js?v=ai-timeout-20261211";
-import { validatePlan } from "./services/mockPlanner.js";
+import { generateMockPlan, validatePlan } from "./services/mockPlanner.js";
 import { addDays, allTasks, dateDiff, dateLabel, formatLong, formatShort, htmlEscape, localISODate, mondayOf, progressOf, projectIsLate, projectStatus, stageIsLate, taskIsLate } from "./lib/utils.js";
 
 const root = document.querySelector("#app-root");
 const toastRoot = document.querySelector("#toast-region");
-const state = { user: null, authReady: false, projectsLoading: false, projectsError: null, form: null, plan: null, showCompleted: true, navOpen: false, userMenu: false };
+const state = { planSource: "ai", user: null, authReady: false, projectsLoading: false, projectsError: null, form: null, plan: null, showCompleted: true, navOpen: false, userMenu: false };
 
 const ICONS = {
   plus: '<path d="M12 5v14M5 12h14"/>',
@@ -228,7 +228,7 @@ function planView() {
   if (!plan) return `<div class="panel empty-state"><div class="empty-mark">${icon("sparkles")}</div><h2>目前沒有計畫草案</h2><p>草案尚未採用時不會保存，請重新輸入專題資訊。</p><a class="btn btn-primary" href="#/new">建立專題</a></div>`;
   const errors = validatePlan(plan);
   const stats = plan.stages.reduce((sum, stage) => sum + stage.tasks.reduce((total, task) => total + Number(task.hours || 0), 0), 0);
-  return `<div class="page-head"><div><div class="eyebrow">${icon("sparkles")}步驟 3／4　AI 計畫草案</div><h1>${safe(plan.name)}</h1><p class="subhead">依你的成品、評分標準與每週 ${safe(plan.weeklyHours)} 小時排出。確認前都可以修改。</p></div><div class="plan-stats"><div class="plan-stat"><strong>${plan.stages.length}</strong><span>階段</span></div><div class="plan-stat"><strong>${allTasks(plan).length}</strong><span>子任務</span></div><div class="plan-stat"><strong>${stats} h</strong><span>預估時數</span></div><div class="plan-stat"><strong>${Math.max(1, Math.ceil(dateDiff(localISODate(), plan.finalDeadline) * .1))} 天</strong><span>緩衝</span></div></div></div>
+  return `<div class="page-head"><div><div class="eyebrow">${icon("sparkles")}步驟 3／4　${state.planSource === "template" ? "內建範本草案" : "AI 計畫草案"}</div><h1>${safe(plan.name)}</h1><p class="subhead">依你的成品、評分標準與每週 ${safe(plan.weeklyHours)} 小時排出。確認前都可以修改。</p></div><div class="plan-stats"><div class="plan-stat"><strong>${plan.stages.length}</strong><span>階段</span></div><div class="plan-stat"><strong>${allTasks(plan).length}</strong><span>子任務</span></div><div class="plan-stat"><strong>${stats} h</strong><span>預估時數</span></div><div class="plan-stat"><strong>${Math.max(1, Math.ceil(dateDiff(localISODate(), plan.finalDeadline) * .1))} 天</strong><span>緩衝</span></div></div></div>
     ${stepper(3)}${planTimeline(plan)}
     <section class="panel" style="margin-top:15px"><div class="section-title"><div><h2>成品權重與推斷依據</h2><p class="small text-muted">權重合計需為 100%；編修權重不會自動重排任務。</p></div></div><div class="weight-list">${plan.deliverableWeights.map((item, index) => `<label class="weight-row"><span><strong>${safe(item.deliverable)}</strong><br><span class="small text-muted">${safe(item.rationale)}　·　${item.basis === "explicit" ? "評分標準明列" : "AI 推斷"}</span></span><span class="inline-suffix"><input class="input" type="number" min="0" max="100" step="0.01" data-weight-index="${index}" aria-label="${safe(item.deliverable)}權重百分比" value="${safe(item.weightPercent)}"><b>%</b></span><span class="badge ${item.basis === "explicit" ? "badge-green" : "badge-neutral"}">${item.basis === "explicit" ? "明列" : "推斷"}</span></label>`).join("")}</div></section>
     <div id="plan-validation" style="margin-top:14px">${validationMarkup(errors)}</div>
@@ -458,11 +458,14 @@ async function handleSubmit(event) {
     form.insertAdjacentHTML("beforeend", `<div class="ai-progress" role="status"><div class="ai-progress-head">${icon("sparkles")}<div><strong>AI 正在拆解你的專題…</strong><span>完成後會自動打開計畫草案，草案在你採用前不會儲存。</span></div></div><div class="skeleton-stages">${[0, 1, 2].map(() => `<div class="skeleton-stage"><div class="skeleton" style="width:45%"></div><div class="skeleton"></div><div class="skeleton" style="width:75%"></div></div>`).join("")}</div></div>`);
     try {
       state.plan = await generateAIPlan({ ...formState, deliverables: [...formState.deliverables] });
+      state.planSource = "ai";
       routeTo("/plan");
     } catch (error) {
       button.disabled = false; button.innerHTML = `${icon("sparkles")}讓 AI 拆解專題`;
       form.querySelector(".ai-progress")?.remove();
-      toast(error.message || "AI 暫時無法產生計畫，請檢查輸入後重試。", "error");
+      form.querySelector(".ai-fallback")?.remove();
+      const reason = error.message || "AI 暫時無法產生計畫。";
+      form.insertAdjacentHTML("beforeend", `<div class="ai-fallback" role="alert"><div class="ai-fallback-head">${icon("alert")}<div><strong>AI 這次沒有產生草案</strong><span>${safe(reason)}</span></div></div><p>你可以稍後再按一次「讓 AI 拆解專題」，或先用內建範本產生一份草案。範本會依你的 deadline、成品與每週時數排出階段與子任務，一樣可以修改後再採用。</p><button type="button" class="btn btn-secondary" data-action="use-template-plan">${icon("folder")}改用內建範本產生草案</button></div>`);
     }
     return;
   }
@@ -606,6 +609,22 @@ async function handleClick(event) {
   if (action === "edit-stage") {
     const stage = state.plan?.stages.find((item) => item.id === actionNode.dataset.stage) || getProjects().flatMap((project) => project.stages).find((item) => item.id === actionNode.dataset.stage);
     if (stage) { state.editingStageId = stage.id; stageModal(stage); } return;
+  }
+  if (action === "use-template-plan") {
+    const form = document.querySelector("#create-form");
+    if (form) saveCreateFormFromDOM();
+    actionNode.disabled = true;
+    try {
+      const plan = await generateMockPlan({ ...state.form, deliverables: [...state.form.deliverables] });
+      for (const stage of plan.stages) for (const task of stage.tasks) task.fromAI = false;
+      plan.aiNote = `此草案由內建範本產生（AI 暫時無法使用）。${plan.aiNote.replace(/^此為前端模擬規劃。/, "")}`;
+      state.plan = plan; state.planSource = "template";
+      routeTo("/plan");
+    } catch (error) {
+      actionNode.disabled = false;
+      toast(error.message || "範本暫時無法產生草案，請調整輸入後再試。", "error");
+    }
+    return;
   }
   if (action === "reschedule-overdue") {
     const today = localISODate();
