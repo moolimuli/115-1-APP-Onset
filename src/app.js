@@ -62,7 +62,7 @@ function toast(message, type = "success") {
   item.className = `toast ${type === "error" ? "error" : ""}`;
   item.textContent = message;
   toastRoot.append(item);
-  setTimeout(() => item.remove(), 3600);
+  setTimeout(() => item.remove(), type === "error" ? 7000 : 3600);
 }
 function brandMark() {
   return `<span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><rect x="4" y="12" width="4" height="8" rx="1.4" fill="#8ED8C9"/><rect x="10" y="8" width="4" height="12" rx="1.4" fill="#38A18E"/><rect x="16" y="4" width="4" height="16" rx="1.4" fill="#0C7567"/></svg></span>`;
@@ -324,6 +324,7 @@ function render() {
   shell(homeView(), "home");
 }
 async function persistProject(project, successMessage) {
+  if (blockedSave(project)) { render(); return null; }
   try {
     const saved = await saveProject(state.user.uid, project);
     render();
@@ -396,6 +397,24 @@ function refreshPlanValidation() {
   node.innerHTML = validationMarkup(errors);
   if (button) button.disabled = errors.length > 0;
 }
+// 雲端規則（firestore.rules）會拒絕的日期：先在前端擋下並說明原因
+function cloudBlockers(project) {
+  const problems = [];
+  for (const stage of project.stages || []) {
+    if (stage.startDate > stage.dueDate) problems.push(`「${stage.name}」階段的開始日期（${formatShort(stage.startDate)}）不能晚於階段 deadline（${formatShort(stage.dueDate)}）`);
+    if (stage.dueDate > project.finalDeadline) problems.push(`「${stage.name}」階段的 deadline（${formatShort(stage.dueDate)}）不能晚於最終 deadline（${formatShort(project.finalDeadline)}）`);
+    for (const task of stage.tasks || []) {
+      if (task.dueDate < stage.startDate || task.dueDate > stage.dueDate) problems.push(`「${task.name}」的日期必須在「${stage.name}」階段的 ${formatShort(stage.startDate)}–${formatShort(stage.dueDate)} 之間，要改到範圍外請先調整階段日期`);
+    }
+  }
+  return problems;
+}
+function blockedSave(project) {
+  const problems = cloudBlockers(project);
+  if (!problems.length) return false;
+  toast(`無法儲存：${problems[0]}${problems.length > 1 ? `（另有 ${problems.length - 1} 項日期問題）` : ""}。`, "error");
+  return true;
+}
 function scheduleWarnings(project) {
   const warnings = [];
   const weeks = new Map();
@@ -465,6 +484,7 @@ async function handleSubmit(event) {
     const data = new FormData(form);
     found.task.name = String(data.get("name")).trim(); found.task.hours = Number(data.get("hours")); found.task.dueDate = data.get("dueDate");
     if (found.task.fromAI) found.task.edited = true;
+    if (blockedSave(project)) return;
     const warnings = scheduleWarnings(project);
     if (warnings.length && !window.confirm(`${warnings.join("；")}。儲存後不會自動改動其他日期，仍要儲存嗎？`)) return;
     project.updatedAt = new Date().toISOString(); await persistProject(project, "任務已儲存。"); return;
@@ -488,6 +508,7 @@ async function handleSubmit(event) {
       });
       warnings.push("成品清單已變更，成品權重將平均重設");
     }
+    if (blockedSave(next)) return;
     warnings.push(...scheduleWarnings(next));
     if (warnings.length && !window.confirm(`${[...new Set(warnings)].join("；")}。儲存後系統不會自動改期，仍要儲存嗎？`)) return;
     next.status = projectStatus(next); await persistProject(next, "專題資訊已儲存。"); return;
@@ -501,7 +522,7 @@ async function handleSubmit(event) {
     if (!stage) return;
     const data = new FormData(form); stage.name = String(data.get("name")).trim(); stage.startDate = data.get("startDate"); stage.dueDate = data.get("dueDate");
     if (state.plan) { render(); refreshPlanValidation(); toast("草案階段已更新。"); }
-    else if (project) { const warnings = scheduleWarnings(project); if (warnings.length && !window.confirm(`${warnings.join("；")}。儲存後不會自動改期，仍要儲存嗎？`)) return; project.updatedAt = new Date().toISOString(); await persistProject(project, "階段已儲存。"); }
+    else if (project) { if (blockedSave(project)) return; const warnings = scheduleWarnings(project); if (warnings.length && !window.confirm(`${warnings.join("；")}。儲存後不會自動改期，仍要儲存嗎？`)) return; project.updatedAt = new Date().toISOString(); await persistProject(project, "階段已儲存。"); }
   }
 }
 async function handleClick(event) {
@@ -561,6 +582,7 @@ async function handleClick(event) {
     const project = getProjectById(actionNode.dataset.project); const stage = project?.stages.find((item) => item.id === actionNode.dataset.stage); if (!project || !stage) return;
     if (stage.tasks.length >= 5) return toast("每階段最多 5 個子任務。", "error");
     stage.tasks.push({ id: `manual-${Date.now().toString(36)}`, name: "新增子任務", hours: Math.min(1, Number(project.weeklyHours)), dueDate: stage.dueDate, done: false, edited: false, fromAI: false });
+    if (blockedSave(project)) { stage.tasks.pop(); return; }
     const warnings = scheduleWarnings(project);
     if (warnings.length && !window.confirm(`${warnings.join("；")}。新增任務後不會自動調整其他日期，仍要新增嗎？`)) { stage.tasks.pop(); return; }
     project.updatedAt = new Date().toISOString(); await persistProject(project, "已新增子任務，請展開後編輯內容。"); return;
