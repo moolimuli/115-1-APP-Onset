@@ -374,3 +374,31 @@ p { margin: 0; }
 .form-grid { align-items: start; }
 .add-task { display: flex; align-items: center; justify-content: center; gap: 6px; }
 .breadcrumb a, .breadcrumb button { display: inline-flex; align-items: center; gap: 4px; }
+
+/* 第三階段：首頁焦點卡 */
+.focus-card { background: #fff; margin-bottom: 16px; padding: 18px 20px; border-radius: 16px; border: 1px solid #cfe3dc; box-shadow: var(--shadow); }
+.focus-card.is-late { border-color: #f0d8bd; }
+.focus-label { display: inline-flex; align-items: center; gap: 6px; color: var(--green-dark); font-size: 12px; font-weight: 700; margin-bottom: 10px; }
+.focus-card.is-late .focus-label { color: #9a4e0b; }
+.focus-label .icon { width: 15px; height: 15px; }
+.focus-body { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.focus-check { width: 22px; height: 22px; border-radius: 6px; }
+.focus-text { flex: 1 1 240px; min-width: 0; display: grid; gap: 2px; }
+.focus-text strong { font-size: 16px; }
+.focus-text span { color: var(--muted); font-size: 13px; }
+/* 專題進度頁：階段時間軸 */
+.stage-timeline { position: relative; }
+.stage-timeline::before { content: ""; position: absolute; left: 31px; top: 40px; bottom: 40px; width: 2px; background: #d9e6e1; border-radius: 2px; }
+.stage-timeline > .stage-progress-card { position: relative; }
+/* AI 產生中的骨架畫面 */
+.ai-progress { margin-top: 20px; padding: 18px; border-radius: 14px; background: #f4faf8; border: 1px solid #d6ebe4; }
+.ai-progress-head { display: flex; gap: 10px; align-items: flex-start; margin-bottom: 14px; color: var(--green-dark); }
+.ai-progress-head .icon { width: 20px; height: 20px; margin-top: 2px; animation: pulse 1.4s ease-in-out infinite; }
+.ai-progress-head strong { display: block; font-size: 14px; color: var(--ink); }
+.ai-progress-head span { display: block; font-size: 13px; color: var(--muted); }
+.skeleton-stages { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.skeleton-stage { display: grid; gap: 8px; padding: 14px; border-radius: 12px; background: #fff; border: 1px solid var(--line); }
+@keyframes pulse { 50% { opacity: .45; } }
+@media (max-width: 640px) { .skeleton-stages { grid-template-columns: 1fr; } .focus-body .btn { width: 100%; } }
+.stage-timeline > .stage-progress-card { margin-bottom: 20px; }
+.stage-timeline::before { background: #c9ddd6; }
