@@ -41,4 +41,4 @@ GitHub Pages：https://moolimuli.github.io/115-1-APP-Onset/
 
 Firebase AI Logic 已強制 App Check。reCAPTCHA Enterprise API 已啟用，Onset Web App 已註冊 Fraud Defense provider；網站金鑰僅允許 `moolimuli.github.io` 網域，公開 site key 設於 `src/lib/firebaseConfig.js`。Cloud Billing 尚未啟用，未加入付費試用或升級方案。reCAPTCHA Enterprise 每月前 10,000 次 assessment 免費（依 Google Cloud 組織合併計算）；超量可能產生費用，因此維持 Cloud Billing 關閉。Gemini Developer API 使用 Firebase AI Logic 免費層，僅受免費額度與速率限制，不啟用付費方案。
 
-localhost 使用 App Check debug provider；每次本機測試產生的 debug token 都必須暫時登記於 Firebase Console，驗收後刪除，且不得提交到版本庫。本機 Gemini 草案產生與排程驗證已通過；正式 GitHub Pages 請求待部署後驗收。未採用的 AI 草案不會寫入 Firestore。
+localhost 使用 App Check debug provider；每次本機測試產生的 debug token 都必須暫時登記於 Firebase Console，驗收後刪除，且不得提交到版本庫。本機 Gemini 草案產生與排程驗證已通過；正式 GitHub Pages 驗收已於 2026-12-11 通過：以虛構資料產生 4 個階段、16 個子任務，符合每週安全額度並於 2027-01-05 緩衝期限前完成。草案未採用，因此未寫入 Firestore。
