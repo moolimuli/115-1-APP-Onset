@@ -37,13 +37,8 @@ function header(active = "home") {
     <div class="header-actions"><span class="demo-label">Firebase 雲端同步</span><a class="btn btn-primary btn-small header-create" href="#/new">＋ 建立專題</a><button class="avatar" data-action="toggle-user-menu" aria-label="開啟使用者選單" title="${safe(state.user?.email)}">${safe(state.user?.initials || "學")}</button>${state.userMenu ? `<div class="user-menu"><span>${safe(state.user?.email)}</span><button data-action="logout">登出</button></div>` : ""}</div>
   </div></header>`;
 }
-function desktopSidebar(active = "home") {
-  return `<aside class="desktop-sidebar"><a class="brand" href="#/home" aria-label="伊始 Onset 首頁">${brandMark()}<span class="brand-name">伊始</span><span class="brand-en">ONSET</span></a>
-    <nav class="sidebar-nav" aria-label="主要導覽"><a class="nav-link ${active === "home" ? "active" : ""}" href="#/home">⌂　首頁</a><a class="nav-link ${active === "projects" || active === "detail" ? "active" : ""}" href="#/projects">▤　我的專題</a><a class="nav-link sidebar-create ${active === "create" ? "active" : ""}" href="#/new">＋　建立專題</a></nav>
-    <p class="sidebar-caption">把專題拆成今天能開始的一步</p></aside>`;
-}
 function shell(content, active = "home") {
-  root.innerHTML = `${desktopSidebar(active)}${header(active)}<main class="page-wrap">${content}</main><div id="modal-root"></div>`;
+  root.innerHTML = `${header(active)}<main class="page-wrap">${content}</main><div id="modal-root"></div>`;
 }
 function loginView() {
   root.innerHTML = `<main class="login-page">
@@ -101,17 +96,19 @@ function homeView() {
   const greeting = hour < 12 ? "早安" : hour < 18 ? "午安" : "晚安";
   const mapped = (items) => items.map(({ project, stage, task }) => ({ task, stage, project }));
   const dueDates = upcomingStages.length ? upcomingStages.map(({ stage }) => `<span>${formatShort(stage.dueDate)}</span>`).join("") : "";
-  return `<div class="page-head"><div><div class="eyebrow">${formatLong(today)}</div><h1>${greeting}，${safe(state.user?.displayName || "同學")}</h1><p class="subhead">今天先完成一小步，讓專題持續往前。</p></div>
-    <div class="metrics" style="min-width:min(420px,100%)"><div class="metric"><strong>${active.length}</strong><span>進行中的專題</span></div><div class="metric"><strong>${upcoming.length}</strong><span>本週待辦</span></div><div class="metric"><strong>${overdue.length}</strong><span>已落後</span></div></div></div>
+  return `<div class="page-head home-head"><div><div class="eyebrow">${formatLong(today)}</div><h1>${greeting}，${safe(state.user?.displayName || "同學")}</h1><p class="subhead">今天先完成一小步，讓專題持續往前。</p></div>
+    <div class="metrics"><div class="metric"><strong>${active.length}</strong><span>進行中的專題</span></div><div class="metric"><strong>${upcoming.length}</strong><span>本週待辦</span></div><div class="metric"><strong>${overdue.length}</strong><span>已落後</span></div></div></div>
     <div class="home-grid">
+      <div class="stack">
       <section class="panel"><div class="section-title"><div><h2>本週待辦</h2><p class="small text-muted">${formatShort(today)} – ${formatShort(addDays(today, 6))} 到期的未完成子任務</p></div><span class="small text-muted">${upcoming.length} 項未完成</span></div>
         ${upcoming.length ? renderHomeTasks(mapped(upcoming)) : `<div class="empty-state"><div class="empty-mark">✓</div><h3>本週沒有未完成待辦</h3><p>新增專題或繼續編修計畫，待辦會自動出現在這裡。</p><a class="btn btn-primary btn-small" href="#/new">建立專題</a></div>`}
       </section>
+      </div>
       <div class="stack">
-        ${overdue.length ? `<section class="panel overdue-panel"><div class="section-title"><h2>已落後 <span class="badge badge-orange">${overdue.length} 項</span></h2></div>${overdue.map(({ project, stage, task }) => `<a class="overdue-item" href="#/project/${safe(project.id)}"><strong>${safe(task.name)}</strong><span>${safe(project.name)}　·　${safe(stage.name)}　·　預定 ${formatShort(task.dueDate)}，${Math.abs(dateDiff(task.dueDate, today))} 天前</span></a>`).join("")}</section>` : `<section class="panel"><div class="section-title"><h2>進度狀態</h2><span class="badge badge-green">目前沒有逾期項目</span></div><p class="small text-muted">每次進入首頁都會依今天日期重新計算。</p></section>`}
-        <section class="panel"><div class="section-title"><h2>即將到來的階段 deadline</h2></div>${upcomingStages.length ? `<div class="deadline-list">${upcomingStages.map(({ project, stage }) => `<a class="deadline-row" href="#/project/${safe(project.id)}"><div class="date-tile"><span>${Number(stage.dueDate.slice(5,7))} 月</span><strong>${stage.dueDate.slice(8,10)}</strong></div><div><strong>${safe(stage.name)}</strong><small>${safe(project.name)}</small></div></a>`).join("")}</div>` : `<p class="small text-muted">目前沒有待完成的階段期限。</p>`}</section>
+        ${overdue.length ? `<section class="panel overdue-panel"><div class="section-title"><h2>已落後 <span class="badge badge-orange">${overdue.length} 項</span></h2></div>${overdue.slice(0, 4).map(({ project, stage, task }) => `<a class="overdue-item" href="#/project/${safe(project.id)}"><strong>${safe(task.name)}</strong><span>${safe(project.name)}　·　${safe(stage.name)}　·　預定 ${formatShort(task.dueDate)}，${Math.abs(dateDiff(task.dueDate, today))} 天前</span></a>`).join("")}${overdue.length > 4 ? `<details class="overdue-more"><summary>顯示其餘 ${overdue.length - 4} 項</summary>${overdue.slice(4).map(({ project, stage, task }) => `<a class="overdue-item" href="#/project/${safe(project.id)}"><strong>${safe(task.name)}</strong><span>${safe(project.name)}　·　${safe(stage.name)}　·　預定 ${formatShort(task.dueDate)}，${Math.abs(dateDiff(task.dueDate, today))} 天前</span></a>`).join("")}</details>` : ""}</section>` : `<section class="panel"><div class="section-title"><h2>進度狀態</h2><span class="badge badge-green">目前沒有逾期項目</span></div><p class="small text-muted">每次進入首頁都會依今天日期重新計算。</p></section>`}
       </div>
     </div>
+    <section class="panel deadline-panel"><div class="section-title"><h2>即將到來的階段 deadline</h2></div>${upcomingStages.length ? `<div class="deadline-list">${upcomingStages.map(({ project, stage }) => `<a class="deadline-row" href="#/project/${safe(project.id)}"><div class="date-tile"><span>${Number(stage.dueDate.slice(5,7))} 月</span><strong>${stage.dueDate.slice(8,10)}</strong></div><div><strong>${safe(stage.name)}</strong><small>${safe(project.name)}</small></div></a>`).join("")}</div>` : `<p class="small text-muted">目前沒有待完成的階段期限。</p>`}</section>
     <section style="margin-top:24px"><div class="section-title"><h2>進行中的專題</h2><a class="btn btn-quiet btn-small" href="#/projects">查看全部 →</a></div>${active.length ? `<div class="project-grid">${active.map(projectCard).join("")}</div>` : `<div class="panel empty-state"><div class="empty-mark">＋</div><h3>建立你的第一個專題</h3><p>把 deadline 和作業要求交給 AI，先產生一份可編修的計畫草案。</p><a class="btn btn-primary" href="#/new">建立專題</a></div>`}</section>`;
 }
 function renderHomeTasks(items) {
