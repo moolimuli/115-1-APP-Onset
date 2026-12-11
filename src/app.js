@@ -1,6 +1,7 @@
 import { authErrorMessage, signInWithGoogle, signOutUser, watchAuthState } from "./services/firebaseAuth.js";
 import { clearProjectCache, deleteProject, getProject, listProjects, loadProjects, saveProject, subscribeProjectChanges } from "./services/firestoreProjectRepository.js";
-import { generateAIPlan } from "./services/aiPlanner.js?v=ai-timeout-20261211";
+import { AI_SOFT_TIMEOUT_MS, LITE_MODEL_NAME, requestAIPlan } from "./services/aiPlanner.js?v=aifallback3-20261212";
+import { withTimeout } from "./lib/withTimeout.js";
 import { generateMockPlan, validatePlan } from "./services/mockPlanner.js";
 import { addDays, allTasks, dateDiff, dateLabel, formatLong, formatShort, htmlEscape, localISODate, mondayOf, progressOf, projectIsLate, projectStatus, stageIsLate, taskIsLate } from "./lib/utils.js";
 
@@ -34,6 +35,49 @@ function clearFieldErrors(scope) {
   scope.querySelectorAll(".field-error").forEach((node) => node.remove());
   scope.querySelectorAll(".field.has-error").forEach((node) => node.classList.remove("has-error"));
   scope.querySelectorAll('[aria-invalid="true"]').forEach((node) => { node.removeAttribute("aria-invalid"); node.removeAttribute("aria-describedby"); });
+}
+let aiJob = 0;
+function showAIFallback(form, reason, { stillRunning = false, liteOnly = false } = {}) {
+  form.querySelector(".ai-fallback")?.remove();
+  form.insertAdjacentHTML("beforeend", `<div class="ai-fallback" role="alert"><div class="ai-fallback-head">${icon("alert")}<div><strong>AI 這次沒有產生草案</strong><span>${safe(reason)}</span></div></div>${stillRunning ? `<p class="ai-late-wait">原本的 AI 請求仍在背景繼續，完成後會在這裡通知你；你也可以先選下面的備案。</p>` : ""}<p>你可以稍後再按一次「讓 AI 拆解專題」${liteOnly ? "" : "、改用速度較快的輕量模型"}，或先用內建範本產生一份草案。範本會依你的 deadline、成品與每週時數排出階段與子任務，一樣可以修改後再採用。</p><div class="ai-fallback-actions">${liteOnly ? "" : `<button type="button" class="btn btn-secondary" data-action="retry-lite-model">${icon("sparkles")}改用輕量模型重試</button>`}<button type="button" class="btn btn-secondary" data-action="use-template-plan">${icon("folder")}改用內建範本產生草案</button></div></div>`);
+}
+async function runAIGeneration(form, modelNames) {
+  const jobId = ++aiJob;
+  const input = { ...state.form, deliverables: [...state.form.deliverables] };
+  const button = form.querySelector('[type="submit"]');
+  button.disabled = true; button.innerHTML = `<span class="spinner" aria-hidden="true"></span>正在產生草案…`;
+  form.querySelector(".ai-progress")?.remove();
+  form.querySelector(".ai-fallback")?.remove();
+  form.insertAdjacentHTML("beforeend", `<div class="ai-progress" role="status"><div class="ai-progress-head">${icon("sparkles")}<div><strong>AI 正在拆解你的專題…</strong><span>完成後會自動打開計畫草案，草案在你採用前不會儲存。</span></div></div><div class="skeleton-stages">${[0, 1, 2].map(() => `<div class="skeleton-stage"><div class="skeleton" style="width:45%"></div><div class="skeleton"></div><div class="skeleton" style="width:75%"></div></div>`).join("")}</div></div>`);
+  const setStatus = (text) => { const node = form.querySelector(".ai-progress-head strong"); if (node) node.textContent = text; };
+  const job = requestAIPlan(input, { modelNames, onStatus: setStatus });
+  try {
+    const plan = await withTimeout(job, AI_SOFT_TIMEOUT_MS, "AI_REQUEST_TIMEOUT");
+    if (jobId !== aiJob || state.plan) return;
+    state.plan = plan; state.planSource = "ai";
+    routeTo("/plan");
+  } catch (error) {
+    if (jobId !== aiJob) return;
+    const timedOut = /AI_REQUEST_TIMEOUT/.test(String(error?.message || ""));
+    button.disabled = false; button.innerHTML = `${icon("sparkles")}讓 AI 拆解專題`;
+    form.querySelector(".ai-progress")?.remove();
+    const liteOnly = Array.isArray(modelNames) && modelNames.length === 1 && modelNames[0] === LITE_MODEL_NAME;
+    showAIFallback(form, timedOut ? "AI 回應時間較長，已先停止等待。" : (error.message || "AI 暫時無法產生計畫。"), { stillRunning: timedOut, liteOnly: liteOnly || !timedOut });
+    if (!timedOut) return;
+    job.then((plan) => {
+      if (state.plan || currentRoute() !== "/new") return;
+      state.latePlan = plan;
+      const panel = document.querySelector(".ai-fallback");
+      if (!panel) return;
+      panel.querySelector(".ai-late-wait")?.remove();
+      panel.querySelector(".ai-fallback-head")?.remove();
+      panel.classList.add("is-late-done");
+      panel.insertAdjacentHTML("afterbegin", `<div class="ai-late">${icon("check")}<div><strong>AI 草案剛剛完成了</strong><span>背景的請求最後成功產生了草案。</span></div><button type="button" class="btn btn-primary btn-small" data-action="use-late-plan">使用這份 AI 草案</button></div>`);
+    }).catch(() => {
+      const note = document.querySelector(".ai-late-wait");
+      if (note) note.textContent = "背景的 AI 請求最後也沒有成功，請改用下面的備案。";
+    });
+  }
 }
 function showFieldError(control, message) {
   const field = control?.closest(".field");
@@ -452,21 +496,7 @@ async function handleSubmit(event) {
     if (!formState.finalDeadline || formState.finalDeadline <= localISODate()) return showFieldError(form.querySelector("#final-deadline"), "最終 deadline 必須晚於今天。");
     if (!formState.deliverables.length) return showFieldError(form.querySelector('[data-action="toggle-deliverable"]'), "請至少選擇一項成品。");
     if (!(formState.weeklyHours > 0)) return showFieldError(form.querySelector("#weekly-hours"), "每週可投入時數必須大於 0。");
-    const button = form.querySelector('[type="submit"]');
-    button.disabled = true; button.innerHTML = `<span class="spinner" aria-hidden="true"></span>正在產生草案…`;
-    form.querySelector(".ai-progress")?.remove();
-    form.insertAdjacentHTML("beforeend", `<div class="ai-progress" role="status"><div class="ai-progress-head">${icon("sparkles")}<div><strong>AI 正在拆解你的專題…</strong><span>完成後會自動打開計畫草案，草案在你採用前不會儲存。</span></div></div><div class="skeleton-stages">${[0, 1, 2].map(() => `<div class="skeleton-stage"><div class="skeleton" style="width:45%"></div><div class="skeleton"></div><div class="skeleton" style="width:75%"></div></div>`).join("")}</div></div>`);
-    try {
-      state.plan = await generateAIPlan({ ...formState, deliverables: [...formState.deliverables] });
-      state.planSource = "ai";
-      routeTo("/plan");
-    } catch (error) {
-      button.disabled = false; button.innerHTML = `${icon("sparkles")}讓 AI 拆解專題`;
-      form.querySelector(".ai-progress")?.remove();
-      form.querySelector(".ai-fallback")?.remove();
-      const reason = error.message || "AI 暫時無法產生計畫。";
-      form.insertAdjacentHTML("beforeend", `<div class="ai-fallback" role="alert"><div class="ai-fallback-head">${icon("alert")}<div><strong>AI 這次沒有產生草案</strong><span>${safe(reason)}</span></div></div><p>你可以稍後再按一次「讓 AI 拆解專題」，或先用內建範本產生一份草案。範本會依你的 deadline、成品與每週時數排出階段與子任務，一樣可以修改後再採用。</p><button type="button" class="btn btn-secondary" data-action="use-template-plan">${icon("folder")}改用內建範本產生草案</button></div>`);
-    }
+    await runAIGeneration(form);
     return;
   }
   const kind = form.dataset.form;
@@ -609,6 +639,19 @@ async function handleClick(event) {
   if (action === "edit-stage") {
     const stage = state.plan?.stages.find((item) => item.id === actionNode.dataset.stage) || getProjects().flatMap((project) => project.stages).find((item) => item.id === actionNode.dataset.stage);
     if (stage) { state.editingStageId = stage.id; stageModal(stage); } return;
+  }
+  if (action === "retry-lite-model") {
+    const form = document.querySelector("#create-form");
+    if (!form) return;
+    saveCreateFormFromDOM();
+    await runAIGeneration(form, [LITE_MODEL_NAME]);
+    return;
+  }
+  if (action === "use-late-plan") {
+    if (!state.latePlan) return;
+    state.plan = state.latePlan; state.latePlan = null; state.planSource = "ai";
+    routeTo("/plan");
+    return;
   }
   if (action === "use-template-plan") {
     const form = document.querySelector("#create-form");

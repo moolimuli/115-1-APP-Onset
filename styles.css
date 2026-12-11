@@ -450,3 +450,11 @@ a:focus-visible, button:focus-visible, .task-checkbox:focus-visible { outline: 2
 .ai-fallback-head span { display: block; font-size: 13px; color: #7a3a05; }
 .ai-fallback p { margin: 0; font-size: 13px; color: var(--muted); }
 .ai-fallback .btn { justify-self: start; }
+.ai-fallback-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.ai-late { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 12px 14px; border-radius: 12px; background: #f1faf6; border: 1px solid #cde5dc; color: var(--green-dark); }
+.ai-late .icon { width: 18px; height: 18px; }
+.ai-late div { flex: 1 1 200px; }
+.ai-late strong { display: block; font-size: 14px; color: var(--ink); }
+.ai-late span { display: block; font-size: 13px; color: var(--muted); }
+.ai-late-wait { color: #7a3a05 !important; }
+.ai-fallback.is-late-done { background: #f7fbf9; border-color: #d6ebe4; }
