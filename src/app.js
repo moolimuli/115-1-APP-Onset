@@ -1,6 +1,6 @@
 import { authErrorMessage, signInWithGoogle, signOutUser, watchAuthState } from "./services/firebaseAuth.js";
 import { clearProjectCache, deleteProject, getProject, listProjects, loadProjects, saveProject, subscribeProjectChanges } from "./services/firestoreProjectRepository.js";
-import { generateAIPlan } from "./services/aiPlanner.js";
+import { generateAIPlan } from "./services/aiPlanner.js?v=ai-timeout-20261211";
 import { validatePlan } from "./services/mockPlanner.js";
 import { addDays, allTasks, dateDiff, dateLabel, formatLong, formatShort, htmlEscape, localISODate, mondayOf, progressOf, projectIsLate, projectStatus, stageIsLate, taskIsLate } from "./lib/utils.js";
 
