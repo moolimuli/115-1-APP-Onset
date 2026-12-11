@@ -1,0 +1,173 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Normalized model:
+    // users/{uid}/projects/{projectId}
+    //   metadata: name, finalDeadline (YYYY-MM-DD), deliverables,
+    //   deliverableWeights, rubric, weeklyHours, status, aiNote,
+    //   createdAt, updatedAt.
+    // users/{uid}/projects/{projectId}/stages/{stageId}
+    //   id, name, startDate, dueDate. Stage dates must be ordered and stay
+    //   within the parent project's final deadline.
+    // users/{uid}/projects/{projectId}/stages/{stageId}/tasks/{taskId}
+    //   id, name, hours, dueDate, done, edited, fromAI. Task dates must be
+    //   inside the parent stage's date range.
+
+    function ownsUser(uid) {
+      return request.auth != null && request.auth.uid == uid;
+    }
+
+    function validText(value, minLength, maxLength) {
+      return value is string && value.size() >= minLength && value.size() <= maxLength;
+    }
+
+    function validDate(value) {
+      // Format validation only; calendar-date semantics remain app-validated.
+      return value is string && value.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
+    }
+
+    function validTextAt(values, index, minLength, maxLength) {
+      return index >= values.size() || validText(values[index], minLength, maxLength);
+    }
+
+    function validDeliverables(values) {
+      return values is list && values.size() >= 1 && values.size() <= 6 &&
+        validTextAt(values, 0, 1, 80) && validTextAt(values, 1, 1, 80) &&
+        validTextAt(values, 2, 1, 80) && validTextAt(values, 3, 1, 80) &&
+        validTextAt(values, 4, 1, 80) && validTextAt(values, 5, 1, 80);
+    }
+
+    function validWeight(weight) {
+      return weight is map &&
+        weight.keys().hasAll(['deliverable', 'weightPercent', 'basis', 'rationale']) &&
+        weight.keys().hasOnly(['deliverable', 'weightPercent', 'basis', 'rationale']) &&
+        validText(weight.deliverable, 1, 80) &&
+        weight.weightPercent is number && weight.weightPercent >= 0 && weight.weightPercent <= 100 &&
+        weight.basis in ['explicit', 'inferred'] &&
+        validText(weight.rationale, 1, 300);
+    }
+
+    function validWeightAt(weights, deliverables, index) {
+      return index >= weights.size() ||
+        (validWeight(weights[index]) && weights[index].deliverable == deliverables[index]);
+    }
+
+    function weightTotal(weights) {
+      return weights[0].weightPercent +
+        (weights.size() > 1 ? weights[1].weightPercent : 0) +
+        (weights.size() > 2 ? weights[2].weightPercent : 0) +
+        (weights.size() > 3 ? weights[3].weightPercent : 0) +
+        (weights.size() > 4 ? weights[4].weightPercent : 0) +
+        (weights.size() > 5 ? weights[5].weightPercent : 0);
+    }
+
+    function validWeights(weights, deliverables) {
+      return weights is list && weights.size() == deliverables.size() &&
+        weights.size() >= 1 && weights.size() <= 6 &&
+        validWeightAt(weights, deliverables, 0) && validWeightAt(weights, deliverables, 1) &&
+        validWeightAt(weights, deliverables, 2) && validWeightAt(weights, deliverables, 3) &&
+        validWeightAt(weights, deliverables, 4) && validWeightAt(weights, deliverables, 5) &&
+        weightTotal(weights) == 100;
+    }
+
+    function isValidProject(data) {
+      return data is map &&
+        data.keys().hasAll([
+          'name', 'finalDeadline', 'deliverables', 'deliverableWeights', 'rubric',
+          'weeklyHours', 'status', 'aiNote', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'name', 'finalDeadline', 'deliverables', 'deliverableWeights', 'rubric',
+          'weeklyHours', 'status', 'aiNote', 'createdAt', 'updatedAt'
+        ]) &&
+        validText(data.name, 1, 80) && validDate(data.finalDeadline) &&
+        validDeliverables(data.deliverables) && validWeights(data.deliverableWeights, data.deliverables) &&
+        validText(data.rubric, 0, 2000) &&
+        data.weeklyHours is number && data.weeklyHours > 0 && data.weeklyHours <= 168 &&
+        data.status in ['active', 'done'] &&
+        validText(data.aiNote, 0, 2000) &&
+        data.createdAt is timestamp && data.updatedAt is timestamp;
+    }
+
+    function projectPath(uid, projectId) {
+      return /databases/$(database)/documents/users/$(uid)/projects/$(projectId);
+    }
+
+    function stagePath(uid, projectId, stageId) {
+      return /databases/$(database)/documents/users/$(uid)/projects/$(projectId)/stages/$(stageId);
+    }
+
+    function isValidStage(data, stageId, projectDeadline) {
+      return data is map &&
+        data.keys().hasAll(['id', 'name', 'startDate', 'dueDate']) &&
+        data.keys().hasOnly(['id', 'name', 'startDate', 'dueDate']) &&
+        data.id == stageId && validText(data.id, 1, 64) &&
+        validText(data.name, 1, 60) &&
+        validDate(data.startDate) && validDate(data.dueDate) &&
+        data.startDate <= data.dueDate && data.dueDate <= projectDeadline;
+    }
+
+    function isValidTask(data, taskId, stageStart, stageDue) {
+      return data is map &&
+        data.keys().hasAll(['id', 'name', 'hours', 'dueDate', 'done', 'edited', 'fromAI']) &&
+        data.keys().hasOnly(['id', 'name', 'hours', 'dueDate', 'done', 'edited', 'fromAI']) &&
+        data.id == taskId && validText(data.id, 1, 64) &&
+        validText(data.name, 1, 100) &&
+        data.hours is number && data.hours > 0 && data.hours <= 168 &&
+        validDate(data.dueDate) && data.dueDate >= stageStart && data.dueDate <= stageDue &&
+        data.done is bool && data.edited is bool && data.fromAI is bool;
+    }
+
+    function isValidTaskInStage(data, taskId, stageData) {
+      return isValidTask(data, taskId, stageData.startDate, stageData.dueDate);
+    }
+
+    match /users/{uid}/projects/{projectId} {
+      allow read: if ownsUser(uid);
+
+      allow create: if ownsUser(uid) && isValidProject(request.resource.data) &&
+        request.resource.data.createdAt == request.time &&
+        request.resource.data.updatedAt == request.time;
+
+      allow update: if ownsUser(uid) && isValidProject(request.resource.data) &&
+        request.resource.data.createdAt == resource.data.createdAt &&
+        request.resource.data.updatedAt == request.time;
+
+      allow delete: if ownsUser(uid);
+
+      match /stages/{stageId} {
+        allow read: if ownsUser(uid);
+
+        // The project metadata must be committed before its stages are written.
+        // This keeps the parent read budget small and rejects orphan stages.
+        allow create, update: if ownsUser(uid) &&
+          isValidStage(
+            request.resource.data,
+            stageId,
+            get(projectPath(uid, projectId)).data.finalDeadline
+          );
+
+        allow delete: if ownsUser(uid);
+
+        match /tasks/{taskId} {
+          allow read: if ownsUser(uid);
+
+          // The stage must be committed before its tasks are written. Each
+          // task batch should contain tasks for a single stage.
+          allow create, update: if ownsUser(uid) &&
+            isValidTaskInStage(
+              request.resource.data,
+              taskId,
+              get(stagePath(uid, projectId, stageId)).data
+            );
+
+          allow delete: if ownsUser(uid);
+        }
+      }
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

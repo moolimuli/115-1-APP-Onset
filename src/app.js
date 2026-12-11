@@ -1,11 +1,11 @@
-import { currentUser, signInDemo, signOutDemo } from "./services/mockAuth.js";
-import { deleteProject, getProject, listProjects, saveProject } from "./services/mockProjectRepository.js";
+import { authErrorMessage, signInWithGoogle, signOutUser, watchAuthState } from "./services/firebaseAuth.js";
+import { clearProjectCache, deleteProject, getProject, listProjects, loadProjects, saveProject } from "./services/firestoreProjectRepository.js";
 import { generateMockPlan, validatePlan } from "./services/mockPlanner.js";
 import { addDays, allTasks, dateDiff, dateLabel, formatLong, formatShort, htmlEscape, localISODate, mondayOf, progressOf, projectIsLate, projectStatus, stageIsLate, taskIsLate } from "./lib/utils.js";
 
 const root = document.querySelector("#app-root");
 const toastRoot = document.querySelector("#toast-region");
-const state = { user: currentUser(), form: null, plan: null, showCompleted: true, navOpen: false, userMenu: false };
+const state = { user: null, authReady: false, projectsLoading: false, projectsError: null, form: null, plan: null, showCompleted: true, navOpen: false, userMenu: false };
 
 function safe(value) { return htmlEscape(value ?? ""); }
 function currentRoute() { return location.hash.replace(/^#/, "") || "/home"; }
@@ -33,7 +33,7 @@ function header(active = "home") {
       <a class="nav-link ${active === "home" ? "active" : ""}" href="#/home">首頁</a>
       <a class="nav-link ${active === "projects" || active === "detail" ? "active" : ""}" href="#/projects">我的專題</a>
     </nav>
-    <div class="header-actions"><span class="demo-label">前端示範模式</span><a class="btn btn-primary btn-small header-create" href="#/new">＋ 建立專題</a><button class="avatar" data-action="toggle-user-menu" aria-label="開啟使用者選單" title="${safe(state.user?.email)}">${safe(state.user?.initials || "學")}</button>${state.userMenu ? `<div class="user-menu"><span>${safe(state.user?.email)}</span><button data-action="logout">登出</button></div>` : ""}</div>
+    <div class="header-actions"><span class="demo-label">Firebase 雲端同步</span><a class="btn btn-primary btn-small header-create" href="#/new">＋ 建立專題</a><button class="avatar" data-action="toggle-user-menu" aria-label="開啟使用者選單" title="${safe(state.user?.email)}">${safe(state.user?.initials || "學")}</button>${state.userMenu ? `<div class="user-menu"><span>${safe(state.user?.email)}</span><button data-action="logout">登出</button></div>` : ""}</div>
   </div></header>`;
 }
 function desktopSidebar(active = "home") {
@@ -54,7 +54,7 @@ function loginView() {
     </section>
     <section class="login-side"><div class="login-box"><h2>歡迎使用伊始</h2><p>使用 Google 帳號登入，開始整理自己的課程專題。</p>
       <button class="btn btn-secondary full-width" data-action="login">♙　使用 Google 帳號登入</button>
-      <p class="small text-muted" style="margin:10px 0 0;text-align:center">目前是前端示範模式，僅使用此瀏覽器內的示範資料，不會連接 Google 或 Firebase。</p>
+      <p class="small text-muted" style="margin:10px 0 0;text-align:center">登入後，專題資料會存放在你的 Firebase 帳戶範圍內。</p>
       <div class="login-benefits">
         <div class="benefit"><span class="benefit-index">1</span><div><strong>AI 拆解專題</strong><span>依成品與評分標準切出階段和子任務</span></div></div>
         <div class="benefit"><span class="benefit-index">2</span><div><strong>排好階段 deadline</strong><span>依每週可投入的時間安排，並預留緩衝</span></div></div>
@@ -237,8 +237,19 @@ function confirmDeleteModal(project) {
   showModal("刪除專題", `<p>確定刪除「<strong>${safe(project.name)}</strong>」嗎？此專題的階段與任務也會一併刪除。</p><div class="modal-actions"><button class="btn btn-quiet" data-action="close-modal">取消</button><button class="btn btn-danger" data-action="confirm-delete-project" data-project="${safe(project.id)}">刪除專題</button></div>`);
 }
 function render() {
-  state.user = currentUser();
+  if (!state.authReady) {
+    root.innerHTML = `<main class="page-wrap"><section class="panel empty-state" aria-live="polite"><h2>正在確認登入狀態…</h2></section></main>`;
+    return;
+  }
   if (!state.user) { loginView(); return; }
+  if (state.projectsLoading) {
+    root.innerHTML = `<main class="page-wrap"><section class="panel empty-state" aria-live="polite"><h2>正在載入你的專題…</h2></section></main>`;
+    return;
+  }
+  if (state.projectsError) {
+    shell(`<section class="panel empty-state"><h2>無法載入專題資料</h2><p>${safe(state.projectsError)}</p><button class="btn btn-primary" data-action="reload-projects">重新載入</button></section>`);
+    return;
+  }
   const route = currentRoute();
   if (route === "/login") { location.hash = "/home"; return; }
   if (route === "/new") { shell(newProjectView(), "create"); return; }
@@ -247,6 +258,51 @@ function render() {
   if (route.startsWith("/project/")) { shell(projectDetailView(decodeURIComponent(route.split("/")[2])), "detail"); return; }
   shell(homeView(), "home");
 }
+async function persistProject(project, successMessage) {
+  try {
+    const saved = await saveProject(state.user.uid, project);
+    render();
+    toast(successMessage);
+    return saved;
+  } catch {
+    render();
+    toast("雲端儲存失敗，請確認網路、Firestore 資料庫與安全規則設定。", "error");
+    return null;
+  }
+}
+
+let authRevision = 0;
+async function handleAuthState(firebaseUser) {
+  const revision = ++authRevision;
+  state.authReady = true;
+  state.user = firebaseUser ? {
+    uid: firebaseUser.uid,
+    displayName: firebaseUser.displayName || "同學",
+    email: firebaseUser.email || "",
+    initials: (firebaseUser.displayName || firebaseUser.email || "學").slice(0, 1),
+  } : null;
+  state.form = null;
+  state.plan = null;
+  state.projectsError = null;
+  state.projectsLoading = Boolean(firebaseUser);
+
+  if (!firebaseUser) {
+    clearProjectCache();
+    render();
+    return;
+  }
+
+  render();
+  try {
+    await loadProjects(firebaseUser.uid);
+  } catch {
+    state.projectsError = "讀取雲端專題失敗，請檢查網路與 Firebase Firestore 設定。";
+  }
+  if (revision !== authRevision) return;
+  state.projectsLoading = false;
+  render();
+}
+
 function saveCreateFormFromDOM() {
   const form = document.querySelector("#create-form");
   if (!form) return;
@@ -328,7 +384,7 @@ async function handleSubmit(event) {
     if (found.task.fromAI) found.task.edited = true;
     const warnings = scheduleWarnings(project);
     if (warnings.length && !window.confirm(`${warnings.join("；")}。儲存後不會自動改動其他日期，仍要儲存嗎？`)) return;
-    project.updatedAt = new Date().toISOString(); saveProject(state.user.uid, project); render(); toast("任務已儲存。"); return;
+    project.updatedAt = new Date().toISOString(); await persistProject(project, "任務已儲存。"); return;
   }
   if (kind === "project-info") {
     event.preventDefault();
@@ -351,7 +407,7 @@ async function handleSubmit(event) {
     }
     warnings.push(...scheduleWarnings(next));
     if (warnings.length && !window.confirm(`${[...new Set(warnings)].join("；")}。儲存後系統不會自動改期，仍要儲存嗎？`)) return;
-    next.status = projectStatus(next); saveProject(state.user.uid, next); render(); toast("專題資訊已儲存。"); return;
+    next.status = projectStatus(next); await persistProject(next, "專題資訊已儲存。"); return;
   }
   if (kind === "stage-info") {
     event.preventDefault();
@@ -362,7 +418,7 @@ async function handleSubmit(event) {
     if (!stage) return;
     const data = new FormData(form); stage.name = String(data.get("name")).trim(); stage.startDate = data.get("startDate"); stage.dueDate = data.get("dueDate");
     if (state.plan) { render(); refreshPlanValidation(); toast("草案階段已更新。"); }
-    else if (project) { const warnings = scheduleWarnings(project); if (warnings.length && !window.confirm(`${warnings.join("；")}。儲存後不會自動改期，仍要儲存嗎？`)) return; project.updatedAt = new Date().toISOString(); saveProject(state.user.uid, project); render(); toast("階段已儲存。"); }
+    else if (project) { const warnings = scheduleWarnings(project); if (warnings.length && !window.confirm(`${warnings.join("；")}。儲存後不會自動改期，仍要儲存嗎？`)) return; project.updatedAt = new Date().toISOString(); await persistProject(project, "階段已儲存。"); }
   }
 }
 async function handleClick(event) {
@@ -370,12 +426,31 @@ async function handleClick(event) {
   if (!actionNode) return;
   const action = actionNode.dataset.action;
   if (action === "login") {
-    actionNode.disabled = true; actionNode.textContent = "正在登入示範帳號…";
-    await signInDemo(); state.user = currentUser(); state.form = null; location.hash = "/home"; render(); toast("已進入前端示範模式。"); return;
+    actionNode.disabled = true; actionNode.textContent = "正在連線 Google…";
+    try {
+      await signInWithGoogle();
+      state.form = null; state.plan = null;
+      toast("Google 登入成功。");
+    } catch (error) {
+      render();
+      toast(authErrorMessage(error), "error");
+    }
+    return;
   }
   if (action === "toggle-menu") { state.navOpen = !state.navOpen; render(); return; }
   if (action === "toggle-user-menu") { state.userMenu = !state.userMenu; render(); return; }
-  if (action === "logout") { signOutDemo(); state.user = null; state.plan = null; state.userMenu = false; location.hash = "/login"; render(); return; }
+  if (action === "logout") {
+    try { await signOutUser(); state.userMenu = false; location.hash = "/login"; }
+    catch { toast("登出暫時無法完成，請重試。", "error"); }
+    return;
+  }
+  if (action === "reload-projects") {
+    if (!state.user) return;
+    state.projectsLoading = true; state.projectsError = null; render();
+    try { await loadProjects(state.user.uid); }
+    catch { state.projectsError = "請檢查網路連線與 Firebase Firestore 設定後重試。"; }
+    state.projectsLoading = false; render(); return;
+  }
   if (action === "cancel-create") { state.form = null; state.plan = null; routeTo("/home"); return; }
   if (action === "toggle-deliverable") {
     saveCreateFormFromDOM(); const value = actionNode.dataset.value;
@@ -395,7 +470,9 @@ async function handleClick(event) {
     const errors = validatePlan(state.plan);
     if (errors.length) { refreshPlanValidation(); return toast("請先修正草案中的排程問題。", "error"); }
     const project = { ...state.plan, id: `project-${Date.now().toString(36)}`, status: "active", createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() };
-    const saved = saveProject(state.user.uid, project); state.plan = null; state.form = null; routeTo(`/project/${saved.id}`); toast("計畫已採用並開始追蹤。"); return;
+    const saved = await persistProject(project, "計畫已採用並開始追蹤。");
+    if (!saved) return;
+    state.plan = null; state.form = null; routeTo(`/project/${saved.id}`); return;
   }
   if (action === "add-project-task") {
     const project = getProjectById(actionNode.dataset.project); const stage = project?.stages.find((item) => item.id === actionNode.dataset.stage); if (!project || !stage) return;
@@ -403,7 +480,7 @@ async function handleClick(event) {
     stage.tasks.push({ id: `manual-${Date.now().toString(36)}`, name: "新增子任務", hours: Math.min(1, Number(project.weeklyHours)), dueDate: stage.dueDate, done: false, edited: false, fromAI: false });
     const warnings = scheduleWarnings(project);
     if (warnings.length && !window.confirm(`${warnings.join("；")}。新增任務後不會自動調整其他日期，仍要新增嗎？`)) { stage.tasks.pop(); return; }
-    project.updatedAt = new Date().toISOString(); saveProject(state.user.uid, project); render(); toast("已新增子任務，請展開後編輯內容。"); return;
+    project.updatedAt = new Date().toISOString(); await persistProject(project, "已新增子任務，請展開後編輯內容。"); return;
   }
   if (action === "delete-project-task") {
     const project = getProjectById(actionNode.dataset.project); if (!project) return;
@@ -411,7 +488,7 @@ async function handleClick(event) {
     const owner = project.stages.find((stage) => stage.tasks.some((task) => task.id === actionNode.dataset.task));
     if (owner?.tasks.length <= 2) return toast("每個階段需保留至少兩個子任務。", "error");
     for (const stage of project.stages) stage.tasks = stage.tasks.filter((task) => task.id !== actionNode.dataset.task);
-    project.status = projectStatus(project); project.updatedAt = new Date().toISOString(); saveProject(state.user.uid, project); render(); toast("子任務已刪除。"); return;
+    project.status = projectStatus(project); project.updatedAt = new Date().toISOString(); await persistProject(project, "子任務已刪除。"); return;
   }
   if (action === "add-plan-task") {
     const stage = state.plan?.stages.find((item) => item.id === actionNode.dataset.stage); if (!stage || stage.tasks.length >= 5) return;
@@ -428,11 +505,18 @@ async function handleClick(event) {
   if (action === "toggle-task" && actionNode.matches("input")) {
     const project = getProjectById(actionNode.dataset.project); if (!project) return;
     const found = findTask(project, actionNode.dataset.task); if (!found) return;
-    found.task.done = actionNode.checked; project.status = projectStatus(project); project.updatedAt = new Date().toISOString(); saveProject(state.user.uid, project); render(); toast(found.task.done ? "已標記完成。" : "已取消完成標記。"); return;
+    found.task.done = actionNode.checked; project.status = projectStatus(project); project.updatedAt = new Date().toISOString(); await persistProject(project, found.task.done ? "已標記完成。" : "已取消完成標記。"); return;
   }
   if (action === "edit-project") { const project = getProjectById(actionNode.dataset.project); if (project) editProjectModal(project); return; }
   if (action === "delete-project") { const project = getProjectById(actionNode.dataset.project); if (project) confirmDeleteModal(project); return; }
-  if (action === "confirm-delete-project") { const id = actionNode.dataset.project; deleteProject(state.user.uid, id); state.plan = null; state.form = null; routeTo("/projects"); render(); toast("專題已刪除。"); return; }
+  if (action === "confirm-delete-project") {
+    const id = actionNode.dataset.project;
+    try {
+      await deleteProject(state.user.uid, id);
+      state.plan = null; state.form = null; routeTo("/projects"); render(); toast("專題已刪除。");
+    } catch { toast("刪除失敗，專題仍保留在雲端。", "error"); }
+    return;
+  }
   if (action === "close-modal") { document.querySelector("#modal-root").innerHTML = ""; return; }
   if (action === "backdrop" && event.target === actionNode) { actionNode.remove(); return; }
   if (action === "toggle-completed") { state.showCompleted = !state.showCompleted; render(); return; }
@@ -459,3 +543,11 @@ function bindEvents() {
 }
 bindEvents();
 render();
+watchAuthState(handleAuthState, () => {
+  state.authReady = true;
+  state.user = null;
+  state.projectsLoading = false;
+  clearProjectCache();
+  render();
+  toast("無法確認 Google 登入狀態，請重新載入頁面。", "error");
+});
