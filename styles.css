@@ -424,3 +424,20 @@ a:focus-visible, button:focus-visible, .task-checkbox:focus-visible { outline: 2
   .focus-body .task-date { grid-column: 2; justify-self: start; }
   .focus-body .btn { grid-column: 1 / -1; }
 }
+
+/* 降低壓力、進展回饋 */
+.overdue-hint { margin: -4px 0 10px; }
+.overdue-reschedule { margin-top: 12px; width: 100%; }
+.late-banner { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+.pips { display: flex; gap: 4px; margin: 16px 0 9px; }
+.pip { flex: 1; height: 7px; border-radius: 99px; background: #edf0ee; overflow: hidden; }
+.pip > span { display: block; height: 100%; background: #9fd1c4; border-radius: 99px; }
+.pip.current > span { background: var(--green); }
+.pip.done > span { background: var(--green); }
+.plan-pip { flex: 0 0 18px; }
+.plan-done-step { position: relative; display: flex; align-items: center; gap: 12px; padding: 4px 16px 20px; }
+.plan-done-step strong { display: block; font-size: 14px; }
+.plan-done-step div span { display: block; color: var(--muted); font-size: 12px; }
+.done-number { display: grid; place-items: center; width: 30px; height: 30px; flex: 0 0 30px; background: var(--green-soft) !important; color: var(--green-dark) !important; box-shadow: inset 0 0 0 1px #bfe0d6; }
+.done-number .icon { width: 16px; height: 16px; }
+.stage-timeline::before { top: 20px; }

@@ -114,6 +114,28 @@ function taskRows(project, tasks, stageByTask = new Map()) {
       <div><div class="task-title ${task.done ? "done" : ""}">${safe(task.name)}</div><div class="task-meta">${taskMeta(project, stage)}　·　${task.hours} 小時</div></div>${task.done ? `<span class="task-date">已完成</span>` : badge}</li>`;
   }).join("")}</ul>`;
 }
+function completionMessage(project, stage) {
+  if (projectStatus(project) === "done") return `太好了！「${project.name}」全部完成。`;
+  const left = stage.tasks.filter((task) => !task.done).length;
+  if (!left) return `完成！「${stage.name}」階段做完了，下一階段見。`;
+  return `完成！「${stage.name}」階段只差 ${left} 項。`;
+}
+function stagePips(project) {
+  const current = project.stages.find((stage) => stage.tasks.some((task) => !task.done));
+  const pips = project.stages.map((stage) => {
+    const total = stage.tasks.reduce((sum, task) => sum + Number(task.hours || 0), 0);
+    const done = stage.tasks.reduce((sum, task) => sum + (task.done ? Number(task.hours || 0) : 0), 0);
+    const pct = total ? Math.round((done / total) * 100) : 0;
+    return `<span class="pip ${pct === 100 ? "done" : stage === current ? "current" : ""}" title="${safe(stage.name)}"><span style="width:${pct}%"></span></span>`;
+  }).join("");
+  return `<div class="pips" aria-hidden="true"><span class="pip done plan-pip" title="完成規劃"><span style="width:100%"></span></span>${pips}</div>`;
+}
+function stageStatusLine(project) {
+  const current = project.stages.find((stage) => stage.tasks.some((task) => !task.done));
+  if (!current) return "所有階段已完成";
+  const left = current.tasks.filter((task) => !task.done).length;
+  return `目前階段：${safe(current.name)}　·　還差 ${left} 項`;
+}
 function projectCard(project) {
   const progress = progressOf(project);
   const late = projectIsLate(project);
@@ -123,8 +145,8 @@ function projectCard(project) {
   return `<a class="card project-card" href="#/project/${safe(project.id)}">
     <div class="project-card-head"><h3>${safe(project.name)}</h3><span class="badge ${late ? "badge-orange" : "badge-green"}">${late ? "落後" : "進度正常"}</span></div>
     <div class="progress-meta" style="margin-top:9px"><span>最終 deadline ${formatShort(project.finalDeadline)}</span><span>${remaining >= 0 ? `剩 ${remaining} 天` : `逾期 ${Math.abs(remaining)} 天`}</span></div>
-    <div class="progress-track"><div class="progress-fill" style="width:${progress.percent}%"></div></div>
-    <div class="progress-meta"><span>目前階段：${safe(stage?.name || "已完成")}</span><strong>${progress.percent}%</strong></div>
+    ${stagePips(project)}
+    <div class="progress-meta"><span>${stageStatusLine(project)}</span><strong>整體 ${progress.percent}%</strong></div>
     ${next ? `<div class="next-task-box"><span>下一個子任務</span><strong>${safe(next.name)}${taskIsLate(next) ? `（${dateLabel(next.dueDate)}）` : ""}</strong></div>` : ""}
   </a>`;
 }
@@ -141,8 +163,8 @@ function homeView() {
   const mapped = (items) => items.map(({ project, stage, task }) => ({ task, stage, project }));
   const dueDates = upcomingStages.length ? upcomingStages.map(({ stage }) => `<span>${formatShort(stage.dueDate)}</span>`).join("") : "";
   return `<div class="page-head home-head"><div><div class="eyebrow">${formatLong(today)}</div><h1>${greeting}，${safe(state.user?.displayName || "同學")}</h1><p class="subhead">今天先完成一小步，讓專題持續往前。</p></div>
-    <div class="metrics"><div class="metric"><strong>${active.length}</strong><span>進行中的專題</span></div><div class="metric"><strong>${upcoming.length}</strong><span>本週待辦</span></div><div class="metric"><strong>${overdue.length}</strong><span>已落後</span></div></div></div>
-    ${(() => { const pick = overdue[0] || upcoming[0]; if (!pick) return ""; const { project, stage, task } = pick; const isLate = taskIsLate(task, today); return `<section class="focus-card ${isLate ? "is-late" : ""}" aria-label="今天先做這件"><div class="focus-label">${icon(isLate ? "alert" : "sparkles")}今天先做這件</div><div class="focus-body"><input class="task-checkbox focus-check" type="checkbox" data-action="toggle-task" data-project="${safe(project.id)}" data-task="${safe(task.id)}" aria-label="標記 ${safe(task.name)} 完成"><div class="focus-text"><strong>${safe(task.name)}</strong><span>${safe(project.name)}　·　${safe(stage.name)}　·　${task.hours} 小時</span></div><span class="task-date ${isLate ? "late" : "soon"}">${isLate ? `晚了 ${Math.abs(dateDiff(task.dueDate, today))} 天` : dateLabel(task.dueDate)}</span><a class="btn btn-secondary btn-small" href="#/project/${safe(project.id)}">查看專題${icon("arrow-right")}</a></div></section>`; })()}
+    <div class="metrics"><div class="metric"><strong>${active.length}</strong><span>進行中的專題</span></div><div class="metric"><strong>${upcoming.length}</strong><span>本週待辦</span></div><div class="metric"><strong>${active.reduce((sum, project) => sum + allTasks(project).filter((task) => task.done).length, 0)}</strong><span>已完成子任務</span></div></div></div>
+    ${(() => { const pick = overdue[0] || upcoming[0]; if (!pick) return ""; const { project, stage, task } = pick; const isLate = taskIsLate(task, today); return `<section class="focus-card ${isLate ? "is-late" : ""}" aria-label="今天先做這件"><div class="focus-label">${icon(isLate ? "alert" : "sparkles")}今天先做這件</div><div class="focus-body"><input class="task-checkbox focus-check" type="checkbox" data-action="toggle-task" data-project="${safe(project.id)}" data-task="${safe(task.id)}" aria-label="標記 ${safe(task.name)} 完成"><div class="focus-text"><strong>${safe(task.name)}</strong><span>${safe(project.name)}　·　${safe(stage.name)}　·　${task.hours} 小時</span></div><span class="task-date ${isLate ? "late" : "soon"}">${isLate ? `原定 ${formatShort(task.dueDate)}` : dateLabel(task.dueDate)}</span><a class="btn btn-secondary btn-small" href="#/project/${safe(project.id)}">查看專題${icon("arrow-right")}</a></div></section>`; })()}
     <div class="home-grid">
       <div class="stack">
       <section class="panel"><div class="section-title"><div><h2>本週待辦</h2><p class="small text-muted">${formatShort(today)} – ${formatShort(addDays(today, 6))} 到期的未完成子任務</p></div><span class="small text-muted">${upcoming.length} 項未完成</span></div>
@@ -150,7 +172,7 @@ function homeView() {
       </section>
       </div>
       <div class="stack">
-        ${overdue.length ? `<section class="panel overdue-panel"><div class="section-title"><h2>已落後 <span class="badge badge-orange">${overdue.length} 項</span></h2></div>${overdue.slice(0, 4).map(({ project, stage, task }) => `<a class="overdue-item" href="#/project/${safe(project.id)}"><strong>${safe(task.name)}</strong><span>${safe(project.name)}　·　${safe(stage.name)}　·　預定 ${formatShort(task.dueDate)}，${Math.abs(dateDiff(task.dueDate, today))} 天前</span></a>`).join("")}${overdue.length > 4 ? `<details class="overdue-more"><summary>顯示其餘 ${overdue.length - 4} 項</summary>${overdue.slice(4).map(({ project, stage, task }) => `<a class="overdue-item" href="#/project/${safe(project.id)}"><strong>${safe(task.name)}</strong><span>${safe(project.name)}　·　${safe(stage.name)}　·　預定 ${formatShort(task.dueDate)}，${Math.abs(dateDiff(task.dueDate, today))} 天前</span></a>`).join("")}</details>` : ""}</section>` : `<section class="panel"><div class="section-title"><h2>進度狀態</h2><span class="badge badge-green">目前沒有逾期項目</span></div><p class="small text-muted">每次進入首頁都會依今天日期重新計算。</p></section>`}
+        ${overdue.length ? `<section class="panel overdue-panel"><div class="section-title"><h2>可以重新排一下 <span class="badge badge-orange">${overdue.length} 項</span></h2></div><p class="small text-muted overdue-hint">這些任務超過了原定日期。沒關係，挑一件先做，或把它們重新排進這週。</p>${overdue.slice(0, 4).map(({ project, stage, task }) => `<a class="overdue-item" href="#/project/${safe(project.id)}"><strong>${safe(task.name)}</strong><span>${safe(project.name)}　·　${safe(stage.name)}　·　原定 ${formatShort(task.dueDate)}</span></a>`).join("")}${overdue.length > 4 ? `<details class="overdue-more"><summary>顯示其餘 ${overdue.length - 4} 項</summary>${overdue.slice(4).map(({ project, stage, task }) => `<a class="overdue-item" href="#/project/${safe(project.id)}"><strong>${safe(task.name)}</strong><span>${safe(project.name)}　·　${safe(stage.name)}　·　原定 ${formatShort(task.dueDate)}</span></a>`).join("")}</details>` : ""}<button type="button" class="btn btn-secondary btn-small overdue-reschedule" data-action="reschedule-overdue">${icon("arrow-right")}全部重新排進這週</button></section>` : `<section class="panel"><div class="section-title"><h2>進度狀態</h2><span class="badge badge-green">目前沒有逾期項目</span></div><p class="small text-muted">每次進入首頁都會依今天日期重新計算。</p></section>`}
       </div>
     </div>
     <section class="panel deadline-panel"><div class="section-title"><h2>即將到來的階段 deadline</h2></div>${upcomingStages.length ? `<div class="deadline-list">${upcomingStages.map(({ project, stage }) => `<a class="deadline-row" href="#/project/${safe(project.id)}"><div class="date-tile"><span>${Number(stage.dueDate.slice(5,7))} 月</span><strong>${stage.dueDate.slice(8,10)}</strong></div><div><strong>${safe(stage.name)}</strong><small>${safe(project.name)}</small></div></a>`).join("")}</div>` : `<p class="small text-muted">目前沒有待完成的階段期限。</p>`}</section>
@@ -220,7 +242,7 @@ function projectListCard(project) {
   const currentStage = project.stages.find((stage) => stage.tasks.some((task) => !task.done));
   const next = currentStage?.tasks.find((task) => !task.done);
   const remaining = dateDiff(localISODate(), project.finalDeadline);
-  return `<a class="card project-card" href="#/project/${safe(project.id)}"><div class="project-card-head"><h3>${safe(project.name)}</h3><span class="badge ${late ? "badge-orange" : "badge-green"}">${late ? "落後" : "進度正常"}</span></div><p class="small text-muted" style="margin-top:7px">最終 deadline ${formatShort(project.finalDeadline)}　·　${remaining >= 0 ? `剩 ${remaining} 天` : `逾期 ${Math.abs(remaining)} 天`}</p><div class="progress-track"><div class="progress-fill" style="width:${progress.percent}%"></div></div><div class="progress-meta"><span>目前階段：${safe(currentStage?.name || "已完成")}</span><strong>${progress.percent}%</strong></div>${next ? `<div class="next-task-box"><span>下一個子任務</span><strong>${safe(next.name)}${taskIsLate(next) ? `（晚了 ${Math.abs(dateDiff(localISODate(), next.dueDate))} 天）` : ""}</strong></div>` : ""}</a>`;
+  return `<a class="card project-card" href="#/project/${safe(project.id)}"><div class="project-card-head"><h3>${safe(project.name)}</h3><span class="badge ${late ? "badge-orange" : "badge-green"}">${late ? "落後" : "進度正常"}</span></div><p class="small text-muted" style="margin-top:7px">最終 deadline ${formatShort(project.finalDeadline)}　·　${remaining >= 0 ? `剩 ${remaining} 天` : `逾期 ${Math.abs(remaining)} 天`}</p>${stagePips(project)}<div class="progress-meta"><span>${stageStatusLine(project)}</span><strong>整體 ${progress.percent}%</strong></div>${next ? `<div class="next-task-box"><span>下一個子任務</span><strong>${safe(next.name)}${taskIsLate(next) ? `（原定 ${formatShort(next.dueDate)}）` : ""}</strong></div>` : ""}</a>`;
 }
 function projectsView() {
   const projects = getProjects();
@@ -244,9 +266,9 @@ function projectDetailView(id) {
   const lateTasks = openTasks.filter((task) => taskIsLate(task));
   return `<div class="breadcrumb"><a href="#/projects">我的專題</a>　/　${safe(project.name)}</div>
     <div class="page-head"><div><div class="eyebrow">專題進度</div><h1>${safe(project.name)} <span class="badge ${projectStatus(project) === "done" ? "badge-green" : late ? "badge-orange" : "badge-green"}">${projectStatus(project) === "done" ? "已完成" : late ? "落後" : "進度正常"}</span></h1><p class="subhead">${safe(project.deliverables.join("、"))}　·　每週 ${safe(project.weeklyHours)} 小時　·　最終 deadline ${formatShort(project.finalDeadline)}</p></div><div class="page-actions"><button class="btn btn-secondary" data-action="edit-project" data-project="${safe(project.id)}">編輯專題資訊</button><button class="btn btn-danger" data-action="delete-project" data-project="${safe(project.id)}">刪除</button></div></div>
-    <section class="panel detail-summary"><div class="detail-stat"><strong>${progress.percent}%</strong><span>整體完成度 · ${progress.doneHours} / ${progress.totalHours} 小時</span></div><div class="detail-stat"><strong>${remaining >= 0 ? remaining : `−${Math.abs(remaining)}`} 天</strong><span>距離最終 deadline</span></div><div class="detail-stat"><strong>${progress.doneTasks} / ${progress.totalTasks}</strong><span>已完成子任務</span></div><div class="detail-stat"><strong>${lateTasks.length}</strong><span>已落後</span></div></section>
-    ${lateTasks.length ? `<section class="panel overdue-panel" style="margin-bottom:15px"><strong>「${safe(lateTasks[0].name)}」預定 ${formatShort(lateTasks[0].dueDate)} 完成，目前晚了 ${Math.abs(dateDiff(localISODate(), lateTasks[0].dueDate))} 天。</strong><p class="small text-muted" style="margin-top:5px">調整專題資訊或任務日期不會自動移動其他期限。</p></section>` : ""}
-    <div class="detail-layout"><div class="stage-timeline">${project.stages.map((stage, index) => {
+    <section class="panel detail-summary"><div class="detail-stat"><strong>${progress.percent}%</strong><span>整體完成度 · ${progress.doneHours} / ${progress.totalHours} 小時</span></div><div class="detail-stat"><strong>${remaining >= 0 ? remaining : `−${Math.abs(remaining)}`} 天</strong><span>距離最終 deadline</span></div><div class="detail-stat"><strong>${progress.doneTasks} / ${progress.totalTasks}</strong><span>已完成子任務</span></div><div class="detail-stat"><strong>${lateTasks.length}</strong><span>超過原定日期</span></div></section>
+    ${lateTasks.length ? `<section class="panel overdue-panel" style="margin-bottom:15px"><div class="late-banner"><div><strong>${lateTasks.length} 項任務超過原定日期，可以重新排一下。</strong><p class="small text-muted" style="margin-top:4px">最早的是「${safe(lateTasks[0].name)}」（原定 ${formatShort(lateTasks[0].dueDate)}）。重新排程只會移動這些任務，其他日期不變。</p></div><button type="button" class="btn btn-secondary btn-small" data-action="reschedule-overdue" data-project="${safe(project.id)}">${icon("arrow-right")}重新排進這週</button></div></section>` : ""}
+    <div class="detail-layout"><div class="stage-timeline"><div class="plan-done-step"><span class="stage-number done-number">${icon("check")}</span><div><strong>完成專題規劃</strong><span>${project.createdAt ? `${formatShort(localISODate(new Date(project.createdAt)))} 採用 AI 計畫，開始的第一步已經完成` : "採用 AI 計畫，開始的第一步已經完成"}</span></div></div>${project.stages.map((stage, index) => {
       const stageDone = stage.tasks.filter((task) => task.done).length;
       const stageLate = stageIsLate(stage);
       const stagePct = stage.tasks.reduce((sum, task) => sum + (task.done ? task.hours : 0), 0) / Math.max(1, stage.tasks.reduce((sum, task) => sum + task.hours, 0)) * 100;
@@ -563,10 +585,32 @@ async function handleClick(event) {
     const stage = state.plan?.stages.find((item) => item.id === actionNode.dataset.stage) || getProjects().flatMap((project) => project.stages).find((item) => item.id === actionNode.dataset.stage);
     if (stage) { state.editingStageId = stage.id; stageModal(stage); } return;
   }
+  if (action === "reschedule-overdue") {
+    const today = localISODate();
+    const targets = getProjects().filter((project) => projectStatus(project) === "active" && (!actionNode.dataset.project || project.id === actionNode.dataset.project));
+    const plans = targets.map((project) => ({ project, late: project.stages.flatMap((stage) => stage.tasks.filter((task) => taskIsLate(task, today)).map((task) => ({ stage, task }))).sort((a, b) => a.task.dueDate.localeCompare(b.task.dueDate)) })).filter((item) => item.late.length);
+    const count = plans.reduce((sum, item) => sum + item.late.length, 0);
+    if (!count) return;
+    for (const { project, late } of plans) {
+      const span = Math.max(1, Math.min(7, dateDiff(today, project.finalDeadline) + 1));
+      late.forEach(({ stage, task }, index) => {
+        const next = addDays(today, Math.floor((index * span) / late.length));
+        task.dueDate = next > project.finalDeadline ? project.finalDeadline : next;
+        task.edited = true;
+        if (stage.dueDate < task.dueDate) stage.dueDate = task.dueDate;
+      });
+    }
+    const warnings = [...new Set(plans.flatMap(({ project }) => scheduleWarnings(project)))];
+    const lastDay = addDays(today, 6);
+    if (!window.confirm(`要把 ${count} 項任務重新排到 ${formatShort(today)}–${formatShort(lastDay)} 嗎？必要時會延長所屬階段的期限。${warnings.length ? `\n\n提醒：${warnings.join("；")}。` : ""}`)) { await loadProjects(state.user.uid); render(); return; }
+    for (const { project } of plans) { project.updatedAt = new Date().toISOString(); await saveProject(state.user.uid, project); }
+    render(); toast(`已重新排好 ${count} 項任務，從今天開始一件一件來。`);
+    return;
+  }
   if (action === "toggle-task" && actionNode.matches("input")) {
     const project = getProjectById(actionNode.dataset.project); if (!project) return;
     const found = findTask(project, actionNode.dataset.task); if (!found) return;
-    found.task.done = actionNode.checked; project.status = projectStatus(project); project.updatedAt = new Date().toISOString(); await persistProject(project, found.task.done ? "已標記完成。" : "已取消完成標記。"); return;
+    found.task.done = actionNode.checked; project.status = projectStatus(project); project.updatedAt = new Date().toISOString(); await persistProject(project, found.task.done ? completionMessage(project, found.stage) : "已取消完成標記。"); return;
   }
   if (action === "edit-project") { const project = getProjectById(actionNode.dataset.project); if (project) editProjectModal(project); return; }
   if (action === "delete-project") { const project = getProjectById(actionNode.dataset.project); if (project) confirmDeleteModal(project); return; }
