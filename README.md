@@ -14,7 +14,7 @@
 - `firestore.rules` 限制資料路徑只能由相同 UID 存取，並驗證文件欄位及內嵌階段／任務格式。
 - Firestore Standard `(default)` 資料庫已建立於 `asia-east1`（Taiwan）；Firebase Console 顯示 Spark 方案。
 - `firestore.rules` 已部署；仍需補做 Emulator 跨 UID 與錯誤資料驗收。
-- `localhost` 與 `moolimuli.github.io` 已列為 Authentication 授權網域；Google provider 使用支援信箱 `hany0302@gmail.com`。
+- `localhost` 與 `moolimuli.github.io` 已列為 Authentication 授權網域；Google provider 已設定專案支援信箱（不寫在公開文件中）。
 
 ## 執行
 
